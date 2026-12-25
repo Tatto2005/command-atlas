@@ -1,0 +1,98 @@
+.app-root {
+    -fx-background-color: linear-gradient(to bottom, #232526, #414345);
+    -fx-background-radius: 20;
+    -fx-border-radius: 20;
+    -fx-border-color: #00eaff;
+    -fx-border-width: 3;
+    -fx-effect: dropshadow(gaussian, #00eaff, 30, 0, 0, 0);
+}
+.app-title {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 26px;
+    -fx-text-fill: #00eaff;
+    -fx-effect: dropshadow(gaussian, #222222, 10, 0, 0, 0);
+}
+.command-list {
+    -fx-control-inner-background: #181818;
+    -fx-font-size: 16px;
+    -fx-background-radius: 15;
+    -fx-border-radius: 15;
+    -fx-border-color: #00eaff;
+    -fx-border-width: 2;
+}
+.command-list .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: white;
+}
+.command-list .list-cell:filled:selected {
+    -fx-background-color: #00eaff;
+    -fx-text-fill: #111111;
+}
+.action-button {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 16px;
+    -fx-background-radius: 20;
+    -fx-background-color: #222222;
+    -fx-text-fill: #00eaff;
+    -fx-effect: dropshadow(gaussian, #00eaff, 5, 0, 0, 0);
+}
+.action-button:hover {
+    -fx-background-color: #00eaff;
+    -fx-text-fill: #222222;
+}
+.output-area {
+    -fx-control-inner-background: #181818;
+    -fx-text-fill: #00eaff;
+    -fx-font-family: "Monospaced";
+    -fx-font-size: 14px;
+}
+.app-root .check-box, .app-root .label {
+    -fx-text-fill: white;
+}
+.light.app-root {
+    -fx-background-color: linear-gradient(to bottom, #f8fafc, #e2e8f0);
+    -fx-border-color: #087e91;
+    -fx-effect: none;
+}
+.light .app-title, .light .check-box, .light .label {
+    -fx-text-fill: #173442;
+    -fx-effect: none;
+}
+.light .command-list .list-cell {
+    -fx-background-color: #f8fafc;
+    -fx-text-fill: #173442;
+}
+.light .command-list .list-cell:filled:selected {
+    -fx-background-color: #087e91;
+    -fx-text-fill: white;
+}
+.light .action-button {
+    -fx-background-color: #e2e8f0;
+    -fx-text-fill: #173442;
+    -fx-effect: none;
+}
+.light .action-button:hover {
+    -fx-background-color: #087e91;
+    -fx-text-fill: white;
+}
+.light .output-area {
+    -fx-control-inner-background: white;
+    -fx-text-fill: #173442;
+}
+.validation-error {
+    -fx-text-fill: #b42318;
+}
+.root {
+    -fx-base: #293640;
+    -fx-background: #202b33;
+    -fx-control-inner-background: #1b252d;
+    -fx-text-base-color: #e4f3f6;
+    -fx-text-background-color: #e4f3f6;
+}
+.root.light, .dialog-pane.light {
+    -fx-base: #eceff1;
+    -fx-background: #f4f6f8;
+    -fx-control-inner-background: white;
+    -fx-text-base-color: #173442;
+    -fx-text-background-color: #173442;
+}

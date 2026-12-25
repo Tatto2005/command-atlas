@@ -1,0 +1,10 @@
+target/
+*.class
+*.log
+.idea/
+.vscode/javafx-sdk-*/
+openjfx-*_bin-sdk.zip
+dist/
+.DS_Store
+Thumbs.db
+.vscode/c_cpp_properties.json

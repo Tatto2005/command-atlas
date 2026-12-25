@@ -1,0 +1,12 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "Debug Command Atlas",
+      "request": "launch",
+      "mainClass": "uicmd.ui.Launcher",
+      "vmArgs": "--enable-native-access=ALL-UNNAMED"
+    }
+  ]
+}
