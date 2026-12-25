@@ -1,0 +1,278 @@
+# Name|systems W=Windows L=Linux M=macOS|category|explanation|example|note
+cd|WLM|Files|Changes the current folder in a terminal.|cd Documents|Shell command. Use a terminal or set the working directory in Command Atlas.
+dir|W|Files|Lists files and folders in the current folder.|dir|Command Prompt built-in. Use shell mode.
+ls|LM|Files|Lists files and folders.|ls|Use ls -la to include hidden files and details.
+pwd|LM|Files|Shows the current folder path.|pwd|
+tree|WLM|Files|Shows folders as a tree.|tree|May need to be installed on Linux or macOS.
+mkdir|WLM|Files|Creates a new folder.|mkdir example|Creates a folder in the current directory.
+rmdir|WLM|Files|Removes an empty folder.|rmdir example|Removes the named folder if empty.
+copy|W|Files|Copies files to another location.|copy notes.txt notes-copy.txt|Command Prompt built-in. Use shell mode.
+cp|LM|Files|Copies files to another location.|cp notes.txt notes-copy.txt|Can overwrite destination files.
+move|W|Files|Moves files or folders.|move notes.txt archive|Command Prompt built-in. Use shell mode.
+mv|LM|Files|Moves or renames files and folders.|mv notes.txt notes-old.txt|Can overwrite destination files.
+ren|W|Files|Renames a file or folder.|ren notes.txt ideas.txt|Command Prompt built-in. Use shell mode.
+del|W|Files|Deletes files.|del example.txt|Deletes files. Check the path first. Command Prompt built-in.
+rm|LM|Files|Removes files.|rm example.txt|Deletes files. Check the path first.
+type|W|Files|Displays the contents of a text file.|type notes.txt|Command Prompt built-in. Use shell mode.
+cat|LM|Files|Prints the contents of a file.|cat notes.txt|
+more|WLM|Files|Displays text one screen at a time.|more notes.txt|A pager may need interactive input.
+less|LM|Files|Lets you scroll through text one page at a time.|less notes.txt|Usually interactive. Press q to quit in a terminal.
+head|LM|Files|Shows the beginning of a file.|head notes.txt|
+tail|LM|Files|Shows the end of a file.|tail notes.txt|
+find|LM|Files|Finds files and folders matching a condition.|find . -name notes.txt|Search starts in the current folder.
+findstr|W|Text|Finds matching lines in text files.|findstr /i hello notes.txt|
+grep|LM|Text|Finds lines matching a text pattern.|grep hello notes.txt|
+rg|WLM|Text|Searches files for matching text using ripgrep.|rg hello|Requires ripgrep to be installed.
+where|W|Files|Finds the location of an executable on PATH.|where java|
+which|LM|Files|Shows which executable a name resolves to.|which java|
+where.exe|W|Files|Finds executable files on the Windows PATH.|where.exe java|
+whereis|L|Files|Locates binaries and manual pages.|whereis bash|
+attrib|W|Files|Displays or changes file attributes.|attrib notes.txt|Changing attributes can affect file access.
+chmod|LM|Files|Changes file permissions.|chmod u+x script.sh|Changes who can access a file.
+chown|LM|Files|Changes the owner of a file.|chown user notes.txt|May require administrator privileges.
+stat|LM|Files|Shows detailed information about a file.|stat notes.txt|
+file|LM|Files|Identifies the type of a file.|file notes.txt|
+realpath|LM|Files|Shows an absolute path for a file.|realpath notes.txt|Availability depends on OS version.
+basename|LM|Files|Extracts the filename from a path.|basename /tmp/notes.txt|
+dirname|LM|Files|Extracts the folder part of a path.|dirname /tmp/notes.txt|
+ln|LM|Files|Creates a link to a file.|ln -s notes.txt notes-link|Creates a symbolic link with -s.
+touch|LM|Files|Creates an empty file or updates its timestamps.|touch notes.txt|
+whereis|M|Files|Locates programs and their manual pages.|whereis ls|
+robocopy|W|Files|Copies files and folders with detailed options.|robocopy source destination /L|/L lists proposed copies without copying.
+xcopy|W|Files|Copies files and directory trees.|xcopy source destination /L|/L lists files without copying.
+fc|W|Text|Compares two files.|fc notes.txt other.txt|Command Prompt built-in. Use shell mode.
+diff|LM|Text|Shows differences between two files.|diff notes.txt other.txt|
+sort|WLM|Text|Sorts lines of text.|sort notes.txt|
+uniq|LM|Text|Removes adjacent duplicate lines.|uniq notes.txt|
+wc|LM|Text|Counts lines, words and bytes.|wc notes.txt|
+cut|LM|Text|Extracts columns or fields from lines.|cut -c 1-10 notes.txt|
+tr|LM|Text|Replaces characters in text input.|tr a-z A-Z|Reads standard input. Use a terminal or shell input redirection.
+sed|LM|Text|Transforms text using editing rules.|sed s/hello/world/ notes.txt|This example prints changes without editing the file.
+awk|LM|Text|Processes text by fields and rules.|awk '{print $1}' notes.txt|Shell quoting may be needed.
+sort.exe|W|Text|Sorts lines from a text file.|sort.exe notes.txt|
+echo|WLM|Text|Prints text to the terminal.|echo Hello|Shell built-in on some systems.
+tee|LM|Text|Copies input to the screen and a file.|tee notes-copy.txt|Reads standard input and writes a file.
+clip|W|Text|Copies input text to the Windows clipboard.|clip|Requires standard input, for example from a shell pipe.
+pbcopy|M|Text|Copies input text to the macOS clipboard.|pbcopy|Reads standard input.
+pbpaste|M|Text|Prints text from the macOS clipboard.|pbpaste|
+xclip|L|Text|Copies or reads text from the X11 clipboard.|xclip -selection clipboard -o|Requires xclip and an X11 session.
+wl-copy|L|Text|Copies input to the Wayland clipboard.|wl-copy|Requires wl-clipboard and Wayland. Reads standard input.
+ipconfig|W|Network|Shows Windows network adapter settings.|ipconfig|
+ip|L|Network|Shows or changes Linux network settings.|ip addr show|Changing settings may require administrator privileges.
+ifconfig|LM|Network|Shows network interface information.|ifconfig|May require an extra package on Linux.
+ping|W|Network|Checks whether a host responds to network requests.|ping -n 4 example.com|Windows uses -n for the number of requests.
+ping|LM|Network|Checks whether a host responds to network requests.|ping -c 4 example.com|Linux and macOS use -c for the number of requests.
+tracert|W|Network|Shows the network hops to a host.|tracert example.com|
+traceroute|LM|Network|Shows the network hops to a host.|traceroute example.com|May need to be installed.
+nslookup|WLM|Network|Looks up DNS information for a host.|nslookup example.com|Availability varies by installation.
+dig|LM|Network|Queries DNS records.|dig example.com|May need DNS utilities installed.
+netstat|WLM|Network|Shows network connections and listening ports.|netstat -an|Options vary between systems.
+ss|L|Network|Shows Linux socket and connection information.|ss -tuln|
+curl|WLM|Network|Transfers data to or from a URL.|curl https://example.com|Makes a network request. Availability depends on installation.
+wget|WLM|Network|Downloads a file from a URL.|wget https://example.com|May need installation. Downloads can write files.
+hostname|WLM|System|Shows the computer name.|hostname|
+systeminfo|W|System|Shows Windows system information.|systeminfo|
+ver|W|System|Shows the Windows version.|ver|Command Prompt built-in. Use shell mode.
+uname|LM|System|Shows operating system information.|uname -a|
+sw_vers|M|System|Shows the macOS version and build.|sw_vers|
+system_profiler|M|System|Shows detailed macOS hardware and software information.|system_profiler SPSoftwareDataType|Can take time to finish.
+lsb_release|L|System|Shows Linux distribution information.|lsb_release -a|May need installation.
+uptime|LM|System|Shows how long the system has been running.|uptime|
+date|W|System|Shows the current Windows date.|date /t|Without /t this can prompt to change the date. Command Prompt built-in.
+date|LM|System|Shows the current date and time.|date|
+time|W|System|Shows the current Windows time.|time /t|Command Prompt built-in.
+whoami|WLM|System|Shows the current user name.|whoami|
+who|LM|System|Shows users logged into the system.|who|
+env|LM|System|Lists environment variables.|env|Output can contain secrets.
+set|W|System|Lists or sets Command Prompt environment variables.|set|Output can contain secrets. Use shell mode.
+printenv|LM|System|Prints environment variables.|printenv HOME|Other variables may contain secrets.
+path|W|System|Shows the Windows command search path.|path|Command Prompt built-in. Use shell mode.
+tasklist|W|Processes|Lists running Windows processes.|tasklist|
+ps|LM|Processes|Lists running processes.|ps aux|Output may include sensitive command arguments.
+top|LM|Processes|Shows live process activity.|top|Interactive. Use a terminal for full controls.
+taskkill|W|Processes|Ends a Windows process.|taskkill /? |Review options carefully before ending a process.
+kill|LM|Processes|Sends a signal to a process.|kill -l|Lists signal names in this example.
+systemctl|L|Processes|Inspects or controls systemd services.|systemctl status ssh|Only available on systemd systems.
+service|L|Processes|Checks or controls system services.|service --status-all|Availability varies by distribution.
+sc.exe|W|Processes|Queries or manages Windows services.|sc.exe query|Changing services may require administrator access.
+launchctl|M|Processes|Inspects macOS launch services.|launchctl list|Changes can affect background services.
+df|LM|Storage|Shows free and used space on mounted filesystems.|df -h|
+du|LM|Storage|Shows how much disk space files or folders use.|du -sh .|
+diskutil|M|Storage|Lists or manages macOS disks.|diskutil list|Other options can erase disks.
+lsblk|L|Storage|Lists Linux block devices and partitions.|lsblk|
+mount|LM|Storage|Shows mounted filesystems.|mount|Other options change mounts.
+diskpart|W|Storage|Opens the Windows disk management tool.|diskpart|Interactive and potentially destructive. Use Disk Management for a visual interface.
+chkdsk|W|Storage|Checks a Windows disk for problems.|chkdsk|Some repair options require administrator access.
+tar|WLM|Archives|Lists or creates archive files.|tar -tf archive.tar|This example lists archive contents.
+unzip|WLM|Archives|Extracts or lists ZIP archives.|unzip -l archive.zip|Availability varies on Windows.
+zip|LM|Archives|Creates ZIP archives.|zip archive.zip notes.txt|May need installation.
+gzip|LM|Archives|Compresses files using gzip.|gzip -l notes.txt.gz|This example shows compression information.
+gunzip|LM|Archives|Decompresses gzip files.|gunzip -c notes.txt.gz|This example writes to standard output.
+certutil|W|Files|Shows certificate utility information or calculates file hashes.|certutil -hashfile notes.txt SHA256|Use only with files you recognize.
+sha256sum|L|Files|Calculates a SHA-256 file checksum.|sha256sum notes.txt|
+shasum|M|Files|Calculates file checksums.|shasum -a 256 notes.txt|
+open|M|Desktop|Opens a file or folder in its associated app.|open .|
+xdg-open|L|Desktop|Opens a file or URL in the default desktop app.|xdg-open .|Requires a desktop environment.
+start|W|Desktop|Opens a file or starts an application.|start .|Command Prompt built-in. Use shell mode.
+explorer|W|Desktop|Opens Windows File Explorer.|explorer .|
+osascript|M|Desktop|Runs AppleScript or other supported scripts.|osascript -e 'return 1'|Scripts can control apps. Review scripts before running.
+say|M|Desktop|Speaks text aloud on macOS.|say Hello|
+man|LM|Help|Opens a manual page for a command.|man ls|Interactive pager. Press q to quit.
+apropos|LM|Help|Searches manual page descriptions.|apropos network|
+help|W|Help|Lists Command Prompt built-in commands.|help|Command Prompt built-in. Use shell mode.
+Get-Help|WLM|Help|Shows PowerShell help for a command.|Get-Help Get-ChildItem|Requires PowerShell or PowerShell Core.
+Get-ChildItem|WLM|Files|Lists files and folders in PowerShell.|Get-ChildItem|Requires PowerShell or PowerShell Core.
+Get-Location|WLM|Files|Shows the current PowerShell location.|Get-Location|Requires PowerShell or PowerShell Core.
+Set-Location|WLM|Files|Changes the PowerShell working location.|Set-Location Documents|Requires PowerShell or PowerShell Core.
+Get-Content|WLM|Text|Reads a file in PowerShell.|Get-Content notes.txt|Requires PowerShell or PowerShell Core.
+Select-String|WLM|Text|Finds text patterns in PowerShell input or files.|Select-String hello notes.txt|Requires PowerShell or PowerShell Core.
+Get-Process|WLM|Processes|Lists processes in PowerShell.|Get-Process|Requires PowerShell or PowerShell Core.
+Get-Date|WLM|System|Shows the current date and time in PowerShell.|Get-Date|Requires PowerShell or PowerShell Core.
+Get-Command|WLM|Help|Finds commands available in PowerShell.|Get-Command Get-Date|Requires PowerShell or PowerShell Core.
+Get-FileHash|WLM|Files|Calculates a file checksum in PowerShell.|Get-FileHash notes.txt|Requires PowerShell or PowerShell Core.
+java|WLM|Development|Runs Java programs or shows the Java version.|java --version|Requires a Java runtime.
+javac|WLM|Development|Compiles Java source files.|javac --version|Requires a JDK.
+mvn|WLM|Development|Builds and tests Maven projects.|mvn --version|Requires Maven.
+git|WLM|Development|Tracks changes in a Git repository.|git status|Run inside a Git repository.
+node|WLM|Development|Runs JavaScript using Node.js.|node --version|Requires Node.js.
+npm|WLM|Development|Manages JavaScript packages.|npm --version|Requires Node.js and npm.
+python|WLM|Development|Runs Python programs.|python --version|On many Linux and macOS systems the command is python3.
+python3|LM|Development|Runs Python 3 programs.|python3 --version|Requires Python 3.
+py|W|Development|Selects an installed Python version on Windows.|py --version|Requires the Python launcher.
+pip|WLM|Development|Manages Python packages.|pip --version|Use a virtual environment for project packages.
+docker|WLM|Development|Manages containers and images.|docker ps|Requires Docker and access to its service.
+code|WLM|Development|Opens Visual Studio Code.|code .|Requires the VS Code command on PATH.
+ssh|WLM|Network|Connects to a remote computer securely.|ssh user@example.com|Connects to a remote host. Verify its identity.
+scp|WLM|Network|Copies files securely over SSH.|scp notes.txt user@example.com:|Transfers files to a remote host.
+port|M|Packages|Manages MacPorts packages.|port version|Requires MacPorts.
+brew|M|Packages|Manages Homebrew packages.|brew --version|Requires Homebrew.
+apt|L|Packages|Manages packages on Debian-based Linux systems.|apt --version|Package changes may require administrator access.
+dnf|L|Packages|Manages packages on Fedora and related systems.|dnf --version|Package changes may require administrator access.
+pacman|L|Packages|Manages packages on Arch-based Linux systems.|pacman --version|Package changes may require administrator access.
+winget|W|Packages|Manages Windows applications with Windows Package Manager.|winget --version|Availability depends on App Installer.
+dpkg|L|Packages|Inspects Debian package information.|dpkg -l|Used on Debian-based systems.
+rpm|L|Packages|Inspects RPM package information.|rpm -qa|Used on Fedora and other RPM-based systems.
+install|LM|Files|Copies files and sets their permissions.|install -m 644 notes.txt copy.txt|Can overwrite the destination.
+mktemp|LM|Files|Creates a temporary file or folder.|mktemp -d|Creates a directory in a temporary location.
+readlink|LM|Files|Shows the target of a symbolic link.|readlink linkname|
+locate|LM|Files|Finds filenames using a local index.|locate notes.txt|May need installation and an updated index.
+truncate|L|Files|Changes a file to a specified size.|truncate --help|Changing size can erase data.
+shred|L|Files|Overwrites file contents.|shred --help|Can permanently destroy data. Review the manual first.
+move-item|WLM|Files|Moves files in PowerShell.|Move-Item -WhatIf notes.txt archive|WhatIf previews the operation. Requires PowerShell.
+Copy-Item|WLM|Files|Copies files in PowerShell.|Copy-Item -WhatIf notes.txt copy.txt|WhatIf previews the operation. Requires PowerShell.
+New-Item|WLM|Files|Creates a file or folder in PowerShell.|New-Item -ItemType Directory -WhatIf example|Requires PowerShell.
+Remove-Item|WLM|Files|Deletes items in PowerShell.|Remove-Item -WhatIf notes.txt|WhatIf previews deletion. Requires PowerShell.
+Get-Item|WLM|Files|Shows information about an item in PowerShell.|Get-Item notes.txt|Requires PowerShell.
+Get-ItemProperty|WLM|Files|Reads properties of an item in PowerShell.|Get-ItemProperty notes.txt|Requires PowerShell.
+Get-ChildItem -Recurse|WLM|Files|Lists files inside subfolders in PowerShell.|Get-ChildItem -Recurse|Requires PowerShell. Large folders can take time.
+Get-PSDrive|WLM|Storage|Lists drives visible to PowerShell.|Get-PSDrive|Requires PowerShell.
+Get-Volume|W|Storage|Lists Windows storage volumes in PowerShell.|Get-Volume|Requires the Windows Storage module.
+Get-Disk|W|Storage|Lists Windows disks in PowerShell.|Get-Disk|Requires the Windows Storage module.
+fsutil|W|Storage|Displays or changes Windows filesystem settings.|fsutil /?|Some operations need administrator access.
+format|W|Storage|Formats a Windows volume.|format /?|Formatting can erase data. Read help before using it.
+mountvol|W|Storage|Lists Windows volume mount points.|mountvol|Other options change volume mount points.
+swapon|L|Storage|Shows or enables Linux swap space.|swapon --show|Enabling swap may require administrator access.
+free|L|System|Shows Linux memory and swap usage.|free -h|
+vmstat|LM|System|Reports virtual memory and process statistics.|vmstat|Options differ between Linux and macOS.
+uname -m|LM|System|Shows the machine architecture.|uname -m|
+arch|LM|System|Shows the machine architecture.|arch|
+uptime -p|L|System|Shows a friendly Linux uptime summary.|uptime -p|
+id|LM|System|Shows user and group IDs.|id|
+groups|LM|System|Lists groups for the current user.|groups|
+hostnamectl|L|System|Shows or changes system identity settings.|hostnamectl status|Requires systemd.
+timedatectl|L|System|Shows or changes system clock settings.|timedatectl status|Requires systemd.
+locale|LM|System|Shows language and locale settings.|locale|
+lsusb|L|System|Lists USB devices.|lsusb|May require the usbutils package.
+lspci|L|System|Lists PCI devices.|lspci|May require the pciutils package.
+lsmod|L|System|Lists loaded Linux kernel modules.|lsmod|
+getconf|LM|System|Shows system configuration values.|getconf LONG_BIT|
+driverquery|W|System|Lists installed Windows device drivers.|driverquery|
+getmac|W|Network|Shows Windows network adapter addresses.|getmac|
+route|W|Network|Shows or changes Windows network routes.|route print|Other systems use different syntax.
+route|M|Network|Shows or changes macOS network routes.|route -n get default|Changes may require administrator access.
+ip route|L|Network|Shows Linux network routes.|ip route|Requires the ip utility.
+arp|WLM|Network|Shows the local address resolution table.|arp -a|
+hostname -I|L|Network|Shows Linux host addresses.|hostname -I|
+networksetup|M|Network|Inspects or changes macOS network settings.|networksetup -listallnetworkservices|Changes may need administrator access.
+scutil|M|Network|Shows macOS network configuration.|scutil --get ComputerName|
+networkctl|L|Network|Shows network links managed by systemd-networkd.|networkctl list|Requires systemd-networkd.
+netsh|W|Network|Inspects or changes Windows network settings.|netsh interface show interface|Changes may need administrator access.
+Get-NetIPConfiguration|W|Network|Shows Windows network configuration in PowerShell.|Get-NetIPConfiguration|Requires the Windows networking module.
+Test-Connection|WLM|Network|Checks host connectivity in PowerShell.|Test-Connection example.com -Count 2|Requires PowerShell. Makes network requests.
+Resolve-DnsName|W|Network|Looks up DNS records in Windows PowerShell.|Resolve-DnsName example.com|Requires the Windows DNS module.
+Get-NetTCPConnection|W|Network|Lists Windows TCP connections in PowerShell.|Get-NetTCPConnection|Requires the Windows networking module.
+lsof|LM|Processes|Lists open files and network connections.|lsof -i|Visibility depends on permissions.
+pgrep|LM|Processes|Finds process IDs by name.|pgrep -l java|
+pkill|LM|Processes|Signals processes matching a name.|man pkill|Can stop processes. Read the manual before use.
+nice|LM|Processes|Starts a command with a scheduling priority.|nice -n 10 ls|
+jobs|LM|Processes|Lists jobs in the current shell.|jobs|Shell built-in. Use a terminal to see its jobs.
+Get-Service|W|Processes|Lists Windows services in PowerShell.|Get-Service|Requires PowerShell on Windows.
+Get-Job|WLM|Processes|Lists jobs in the current PowerShell session.|Get-Job|Requires PowerShell.
+Start-Sleep|WLM|Processes|Pauses a PowerShell script.|Start-Sleep -Seconds 2|Requires PowerShell.
+timeout|W|Processes|Waits for a number of seconds in Command Prompt.|timeout /t 5|May need an interactive console.
+sleep|LM|Processes|Waits for a number of seconds.|sleep 2|
+printf|LM|Text|Prints formatted text.|printf 'Hello\n'|Often a shell built-in.
+strings|LM|Text|Finds readable text in a binary file.|strings notes.bin|
+od|LM|Text|Displays file bytes in numeric form.|od -c notes.txt|
+hexdump|LM|Text|Displays file contents in hexadecimal.|hexdump -C notes.txt|
+cmp|LM|Text|Compares files byte by byte.|cmp notes.txt other.txt|
+comm|LM|Text|Compares two sorted text files.|comm notes.txt other.txt|Input files should be sorted.
+fold|LM|Text|Wraps long lines of text.|fold -w 80 notes.txt|
+expand|LM|Text|Converts tabs to spaces.|expand notes.txt|
+column|LM|Text|Arranges text into columns.|column -t notes.txt|Options vary by system.
+findstr /i|W|Text|Searches text without matching letter case.|findstr /i hello notes.txt|
+Select-Object|WLM|Text|Selects properties or items in PowerShell.|Get-Process | Select-Object -First 5|Requires a PowerShell pipeline. See PowerShell documentation.
+Measure-Object|WLM|Text|Counts or measures PowerShell input.|Get-ChildItem | Measure-Object|Requires a PowerShell pipeline.
+Out-File|WLM|Text|Writes PowerShell output to a file.|Get-Date | Out-File notes.txt|Requires PowerShell. Can overwrite files.
+Format-Table|WLM|Text|Displays PowerShell objects in a table.|Get-Process | Format-Table Name,Id|Requires PowerShell.
+Compress-Archive|WLM|Archives|Creates a ZIP archive in PowerShell.|Compress-Archive -Path notes.txt -DestinationPath notes.zip -WhatIf|Requires PowerShell.
+Expand-Archive|WLM|Archives|Extracts a ZIP archive in PowerShell.|Expand-Archive -Path notes.zip -WhatIf|Requires PowerShell.
+gzip -l|LM|Archives|Shows size information for a gzip file.|gzip -l notes.txt.gz|
+7z|WLM|Archives|Manages 7-Zip archives.|7z l archive.7z|Requires 7-Zip command-line tools.
+unxz|LM|Archives|Decompresses xz files.|unxz -c notes.txt.xz|May need installation.
+zstd|WLM|Archives|Compresses or decompresses Zstandard files.|zstd --version|Requires Zstandard.
+man -k|LM|Help|Searches manual descriptions by keyword.|man -k network|
+info|L|Help|Reads GNU documentation in a text viewer.|info coreutils|May require GNU Info and documentation.
+help /?|W|Help|Shows help for Command Prompt commands.|help /?|Command Prompt built-in.
+Get-Member|WLM|Help|Shows properties and methods of PowerShell objects.|Get-Date | Get-Member|Requires PowerShell.
+Get-Module|WLM|Help|Lists PowerShell modules.|Get-Module -ListAvailable|Requires PowerShell.
+git status|WLM|Development|Shows changed files in a Git project.|git status|Run inside a Git repository.
+git log|WLM|Development|Shows the history of Git commits.|git log --oneline -5|Run inside a Git repository.
+git diff|WLM|Development|Shows changes in tracked files.|git diff|Run inside a Git repository.
+git branch|WLM|Development|Lists Git branches.|git branch|Run inside a Git repository.
+git clone|WLM|Development|Copies a remote Git repository locally.|git clone https://example.com/project.git|Replace the example URL with a trusted repository.
+gradle|WLM|Development|Builds projects using Gradle.|gradle --version|Requires Gradle or a project wrapper.
+dotnet|WLM|Development|Runs .NET development tools.|dotnet --info|Requires .NET.
+go|WLM|Development|Runs Go development tools.|go version|Requires Go.
+rustc|WLM|Development|Compiles Rust programs.|rustc --version|Requires Rust.
+cargo|WLM|Development|Builds and tests Rust projects.|cargo --version|Requires Rust tooling.
+gcc|WLM|Development|Compiles C and other languages with GCC.|gcc --version|Requires GCC. On macOS gcc may invoke Clang.
+clang|WLM|Development|Compiles C and related languages.|clang --version|Requires Clang.
+make|LM|Development|Runs build instructions from a Makefile.|make --version|Requires make.
+cmake|WLM|Development|Configures software builds.|cmake --version|Requires CMake.
+sqlite3|WLM|Development|Opens the SQLite database tool.|sqlite3 --version|Requires the SQLite command-line tool.
+docker compose|WLM|Development|Manages multi-container Docker projects.|docker compose version|Requires the Docker Compose plugin.
+kubectl|WLM|Development|Manages Kubernetes resources.|kubectl version --client|Requires kubectl.
+lsb_release -a|L|System|Shows Linux distribution details.|lsb_release -a|May require the lsb-release package.
+defaults|M|Desktop|Reads or changes macOS application preferences.|defaults read -g AppleLocale|Changing preferences can affect apps.
+mdls|M|Files|Shows Spotlight metadata for a file.|mdls notes.txt|
+mdfind|M|Files|Searches the macOS Spotlight index.|mdfind notes|
+mdutil|M|Files|Shows Spotlight indexing status.|mdutil -s /|Other options change indexing.
+diskutil list|M|Storage|Lists macOS disks and partitions.|diskutil list|
+pmset|M|System|Shows or changes macOS power settings.|pmset -g|Changes affect power behavior.
+scutil --dns|M|Network|Shows macOS DNS resolver settings.|scutil --dns|
+softwareupdate|M|Packages|Checks for macOS software updates.|softwareupdate --list|Contacts Apple servers.
+xcode-select|M|Development|Shows or selects the active developer tools directory.|xcode-select -p|Developer tools may need installation.
+brew list|M|Packages|Lists packages installed with Homebrew.|brew list|Requires Homebrew.
+apt list|L|Packages|Lists packages known to APT.|apt list --installed|For Debian-based systems.
+flatpak|L|Packages|Manages Flatpak applications.|flatpak list|Requires Flatpak.
+snap|L|Packages|Manages Snap packages.|snap list|Requires snapd.
+winget list|W|Packages|Lists apps known to Windows Package Manager.|winget list|Requires App Installer.
+reg query|W|System|Reads values from the Windows Registry.|reg query HKCU\Environment|Registry changes can affect Windows settings.
+Get-ComputerInfo|W|System|Shows detailed Windows information in PowerShell.|Get-ComputerInfo|Requires Windows PowerShell or PowerShell on Windows.
+Get-WinEvent|W|System|Reads Windows event logs in PowerShell.|Get-WinEvent -LogName System -MaxEvents 5|Logs may contain sensitive information.
+wevtutil|W|System|Reads or manages Windows event logs.|wevtutil el|This example lists log names.
+msinfo32|W|System|Opens the Windows System Information app.|msinfo32|Opens a graphical window.
+control|W|Desktop|Opens Windows Control Panel.|control|Opens a graphical window.
+notepad|W|Desktop|Opens Windows Notepad.|notepad|Opens a graphical window.
+start-process|WLM|Processes|Starts a program in PowerShell.|Start-Process -WhatIf notepad|Requires PowerShell. Program names vary by OS.

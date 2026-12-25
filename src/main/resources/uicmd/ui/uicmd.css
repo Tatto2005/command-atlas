@@ -96,3 +96,9 @@
     -fx-text-base-color: #173442;
     -fx-text-background-color: #173442;
 }
+.library-root {
+    -fx-background-color: #202b33;
+}
+.library-root.light {
+    -fx-background-color: #f4f6f8;
+}

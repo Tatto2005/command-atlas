@@ -137,7 +137,7 @@ public class App extends Application {
             else if (e.getCode() == KeyCode.DELETE) removeCommand();
         });
 
-        search.setPromptText("Search commands");
+        search.setPromptText("Search saved commands");
         categoryFilter.setOnAction(e -> applyFilter());
         search.textProperty().addListener((obs, old, value) -> applyFilter());
         favoritesOnly.setOnAction(e -> applyFilter());
@@ -147,7 +147,13 @@ public class App extends Application {
         HBox.setHgrow(search, Priority.ALWAYS);
         listView.setContextMenu(commandMenu());
         MenuBar menu = applicationMenu(primaryStage);
-        VBox root = new VBox(10, menu, title, filters, listView, controls);
+        Button library = new Button("Explore command library");
+        library.getStyleClass().add("action-button");
+        library.setOnAction(e -> {
+            try { CommandLibraryWindow.show(primaryStage, light); }
+            catch (IOException ex) { error("Could not open the command library.\n" + ex.getMessage()); }
+        });
+        VBox root = new VBox(10, menu, title, library, filters, listView, controls);
         root.setAlignment(Pos.TOP_CENTER);
         root.setPadding(new Insets(25));
         root.getStyleClass().add("app-root");

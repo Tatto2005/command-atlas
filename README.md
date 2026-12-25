@@ -18,6 +18,12 @@ Open the project folder in VS Code to use the Java extensions and the **Debug Co
 
 ## Using the application
 
+Choose **Explore command library** for the built-in offline reference. Type any part of a command name or description to filter immediately, and use the operating system selector to narrow results. Select an entry to see its example and notes, or copy the example. Browsing never runs commands.
+
+The library includes 277 reference entries covering common operating system tools, shell commands and optional development tools. It also scans the local command path for additional installed executables without running them. Locally discovered entries are marked **Installed locally** and have no description until one is added to the reference file. Availability varies by OS version and installed software. The library cannot enumerate every possible program or command option. Consult the tool's own help for complete syntax.
+
+Reference sources include [Microsoft Windows commands](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/windows-commands), [GNU Coreutils](https://www.gnu.org/software/coreutils/manual/html_node/), and [Apple's guide to manual pages](https://developer.apple.com/documentation/technotes/tn3215-reading-man-pages).
+
 - Add or edit commands with an executable and separate arguments. Use double quotes for arguments containing spaces.
 - Search the list, filter by category or favorites, and use the Commands menu or right-click a command to duplicate, reorder or favorite it. Clear filters before reordering.
 - Set a working directory, environment variables and a timeout in the command editor. A timeout of zero means no timeout.

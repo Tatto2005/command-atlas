@@ -112,6 +112,21 @@ public final class PlatformSupport {
     public static Path javaExecutable() {
         return Path.of(System.getProperty("java.home"), "bin", OS_TYPE == OS.WINDOWS ? "java.exe" : "java");
     }
+    public static List<Path> commandSearchDirectories() {
+        String path = System.getenv("PATH");
+        if (path == null) path = "";
+        List<Path> directories = new ArrayList<>();
+        for (String part : path.split(Pattern.quote(File.pathSeparator))) {
+            if (!part.isBlank()) {
+                try { directories.add(Path.of(part)); } catch (RuntimeException ignored) {}
+            }
+        }
+        if (OS_TYPE == OS.MAC) {
+            for (String dir : List.of("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"))
+                directories.add(Path.of(dir));
+        }
+        return directories.stream().distinct().toList();
+    }
     public static void prepareEnvironment(ProcessBuilder builder) {
         if (OS_TYPE != OS.MAC) return;
         String inherited = builder.environment().getOrDefault("PATH", "");

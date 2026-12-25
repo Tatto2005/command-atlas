@@ -19,6 +19,7 @@ public final class Launcher {
             Path report = Path.of(args[1]).toAbsolutePath();
             try {
                 if (App.class.getResource("uicmd.css") == null) throw new IllegalStateException("Missing stylesheet");
+                if (uicmd.catalog.CommandCatalog.load().isEmpty()) throw new IllegalStateException("Empty command library");
                 Path directory = Files.createTempDirectory(report.getParent(), "atlas-check-");
                 Path json = directory.resolve("commands.json");
                 try {
