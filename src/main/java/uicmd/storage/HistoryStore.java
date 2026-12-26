@@ -18,6 +18,11 @@ public final class HistoryStore {
     private final Path file;
     private final JsonMapper mapper = JsonMapper.builder().build();
     public HistoryStore(Path file) { this.file = file; }
+    public synchronized void clear() throws IOException {
+        if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Expected a history file, found a directory.");
+        Files.deleteIfExists(file);
+    }
     public synchronized List<Entry> load() throws IOException {
         try {
             return List.of(mapper.readValue(Files.readAllBytes(file), Entry[].class));

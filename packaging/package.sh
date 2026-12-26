@@ -22,6 +22,7 @@ jars=(target/command-atlas-*.jar)
 jar="${jars[0]##*/}"
 version="${jar#command-atlas-}"; version="${version%.jar}"
 cp "target/$jar" target/package-input/
+java packaging/PackageNotices.java target/package-input
 java packaging/GenerateIcons.java target/icons
 if [[ "$(uname -s)" == Darwin ]]; then icon=target/icons/command-atlas.icns
 else icon=target/icons/command-atlas.png; fi
@@ -43,4 +44,5 @@ for type in "${types[@]}"; do
   else
     jpackage "${common[@]}"
   fi
+  bash packaging/check-package.sh record "$type"
 done

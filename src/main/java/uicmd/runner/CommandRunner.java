@@ -4,12 +4,13 @@ import uicmd.platform.PlatformSupport;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.io.IOException;
+import java.io.File;
 import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
 import java.nio.charset.Charset;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.*;
-import java.io.File;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -25,6 +26,47 @@ public final class CommandRunner {
     });
     private Process process;
 
+    /** A single writer keeps lines ordered without blocking the JavaFX thread on a full pipe. */
+    public static final class Input {
+        private final BlockingQueue<String> pending = new ArrayBlockingQueue<>(32);
+        private final Consumer<String> error;
+        private boolean ended;
+        private Thread writer;
+
+        public Input(Consumer<String> error) { this.error = error; }
+
+        public synchronized boolean send(String text) {
+            return !ended && pending.offer(text + System.lineSeparator());
+        }
+        public synchronized boolean end() {
+            if (ended || !pending.offer("")) return false;
+            ended = true;
+            return true;
+        }
+        private synchronized void start(Process process, Charset charset) {
+            writer = Thread.ofVirtual().start(() -> {
+                try (var stream = new OutputStreamWriter(process.getOutputStream(), charset)) {
+                    while (true) {
+                        String line = pending.take();
+                        if (line.isEmpty()) break;
+                        stream.write(line);
+                        stream.flush();
+                    }
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } catch (IOException ex) {
+                    if (process.isAlive()) error.accept("The program stopped accepting input.");
+                } finally { finish(); }
+            });
+        }
+        private synchronized void finish() {
+            ended = true;
+            pending.clear();
+            if (writer != null && writer != Thread.currentThread()) writer.interrupt();
+            writer = null;
+        }
+    }
+
     public void cancel() {
         cancelled.set(true);
         synchronized (this) {
@@ -38,6 +80,10 @@ public final class CommandRunner {
         run(command, RunSettings.defaults(), charset, output, finished);
     }
     public void run(List<String> command, RunSettings settings, Charset charset, Consumer<String> output, BiConsumer<Integer, String> finished) {
+        run(command, settings, charset, null, output, finished);
+    }
+    public void run(List<String> command, RunSettings settings, Charset charset, Input input,
+                    Consumer<String> output, BiConsumer<Integer, String> finished) {
         Thread worker = new Thread(() -> {
             int code = -1;
             String error = null;
@@ -64,7 +110,8 @@ public final class CommandRunner {
                         }
                     }, settings.timeoutSeconds(), TimeUnit.SECONDS);
                 }
-                started.getOutputStream().close();
+                if (input == null) started.getOutputStream().close();
+                else input.start(started, charset);
                 // Clean up descendants when the command exits, even if they retain stdout.
                 Thread reaper = new Thread(() -> {
                     try {
@@ -92,6 +139,7 @@ public final class CommandRunner {
                 error = "Run interrupted";
             } finally {
                 if (timeout != null) timeout.cancel(false);
+                if (input != null) input.finish();
                 finished.accept(code, error);
             }
         }, "uicmd-runner");

@@ -1,5 +1,4 @@
 import java.awt.*;
-import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
 import java.io.*;
 import java.nio.*;
@@ -13,12 +12,18 @@ public class GenerateIcons {
         Graphics2D g = image.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.scale(size / 256.0, size / 256.0);
-        g.setColor(new Color(0x17232b)); g.fillRoundRect(8, 8, 240, 240, 52, 52);
-        g.setColor(new Color(0x00d8e8)); g.setStroke(new BasicStroke(7)); g.drawOval(40, 40, 176, 176);
-        Path2D needle = new Path2D.Double();
-        needle.moveTo(181, 72); needle.lineTo(145, 146); needle.lineTo(76, 184);
-        needle.lineTo(111, 110); needle.closePath(); g.fill(needle);
-        g.setColor(new Color(0x17232b)); g.fillOval(117, 117, 22, 22);
+        g.setPaint(new GradientPaint(30, 10, new Color(0x294963), 200, 240, new Color(0x091428)));
+        g.fillRoundRect(4, 4, 248, 248, 62, 62);
+        g.setColor(new Color(0x638797));
+        g.setStroke(new BasicStroke(4));
+        g.drawRoundRect(5, 5, 246, 246, 60, 60);
+        // A terminal prompt with a folded compass needle.
+        g.setPaint(new GradientPaint(50, 50, new Color(0xaaffea), 150, 140, new Color(0x50e6c3)));
+        g.fillPolygon(new int[]{47, 105, 166, 81}, new int[]{47, 47, 128, 95}, 4);
+        g.setPaint(new GradientPaint(60, 210, new Color(0x24acae), 150, 130, new Color(0x6de4c5)));
+        g.fillPolygon(new int[]{47, 105, 166, 81, 106}, new int[]{209, 209, 128, 95, 128}, 5);
+        g.setColor(new Color(0xedfbff));
+        g.fillRoundRect(137, 178, 72, 31, 9, 9);
         g.dispose();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         ImageIO.write(image, "png", bytes);
@@ -28,10 +33,20 @@ public class GenerateIcons {
         Path dir = Path.of(args[0]); Files.createDirectories(dir);
         byte[] small = png(256);
         Files.write(dir.resolve("command-atlas.png"), small);
-        ByteBuffer ico = ByteBuffer.allocate(22 + small.length).order(ByteOrder.LITTLE_ENDIAN);
-        ico.putShort((short) 0).putShort((short) 1).putShort((short) 1);
-        ico.put((byte) 0).put((byte) 0).put((byte) 0).put((byte) 0);
-        ico.putShort((short) 1).putShort((short) 32).putInt(small.length).putInt(22).put(small);
+        Files.write(dir.resolve("store-logo.png"), png(1080));
+        int[] sizes = {16, 20, 24, 32, 40, 48, 64, 128, 256};
+        int header = 6 + sizes.length * 16;
+        ByteArrayOutputStream pixels = new ByteArrayOutputStream();
+        ByteBuffer directory = ByteBuffer.allocate(header).order(ByteOrder.LITTLE_ENDIAN);
+        directory.putShort((short) 0).putShort((short) 1).putShort((short) sizes.length);
+        for (int size : sizes) {
+            byte[] data = size == 256 ? small : png(size);
+            directory.put((byte) size).put((byte) size).putShort((short) 0);
+            directory.putShort((short) 1).putShort((short) 32).putInt(data.length).putInt(header + pixels.size());
+            pixels.write(data);
+        }
+        ByteBuffer ico = ByteBuffer.allocate(header + pixels.size());
+        ico.put(directory.array()).put(pixels.toByteArray());
         Files.write(dir.resolve("command-atlas.ico"), ico.array());
         ByteArrayOutputStream content = new ByteArrayOutputStream();
         try (DataOutputStream chunks = new DataOutputStream(content)) {

@@ -36,11 +36,23 @@ public final class PlatformSupport {
         return Path.of(System.getProperty("user.home"), ".uicmd", "commands.txt");
     }
     public static Path historyFile() { return storeFile().resolveSibling("history.json"); }
+    public static List<Path> commandBackups(Path json) {
+        String name = json.getFileName().toString();
+        return List.of(json.resolveSibling(name + ".bak"), json.resolveSibling(name + ".bak.2"),
+                json.resolveSibling(name + ".bak.3"));
+    }
+    public static boolean isRecoveryCopy(Path target, Path directory) {
+        return directory.equals(target.getParent()) && target.getFileName().toString()
+                .toLowerCase(Locale.ROOT).matches("before-restore-[0-9]+[.]json");
+    }
     public static boolean isProtectedStorePath(Path path) {
         Path candidate = path.toAbsolutePath().normalize();
         Path legacy = storeFile().toAbsolutePath().normalize();
-        for (Path protectedPath : List.of(legacy, legacy.resolveSibling("commands.json"),
-                legacy.resolveSibling("commands.json.bak"), historyFile().toAbsolutePath().normalize())) {
+        if (isRecoveryCopy(candidate, legacy.getParent())) return true;
+        Path json = legacy.resolveSibling("commands.json");
+        List<Path> protectedFiles = new ArrayList<>(commandBackups(json));
+        protectedFiles.addAll(List.of(legacy, json, historyFile().toAbsolutePath().normalize()));
+        for (Path protectedPath : protectedFiles) {
             if (candidate.equals(protectedPath)) return true;
             try { if (Files.exists(candidate) && Files.exists(protectedPath) && Files.isSameFile(candidate, protectedPath)) return true; }
             catch (IOException ignored) { return true; }

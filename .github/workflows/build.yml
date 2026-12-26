@@ -10,9 +10,12 @@ permissions:
 jobs:
   windows:
     runs-on: windows-2025
+    timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
@@ -25,13 +28,31 @@ jobs:
       - name: Build MSI
         shell: pwsh
         run: ./packaging/package.ps1
+      - name: Require desktop and platform tests
+        run: java packaging/VerifyTests.java
+      - name: Verify MSI checksum, extracted payload and bundled launcher
+        shell: pwsh
+        run: ./packaging/verify-msi-content.ps1
       - name: Install, check and uninstall MSI
         shell: pwsh
         run: ./packaging/verify-windows.ps1
-      - uses: actions/upload-artifact@v7
+      - name: Keep JUnit results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: command-atlas-windows-msi
-          path: target/installers/*.msi
+          name: tests-${{ github.job }}-${{ matrix.os || runner.os }}
+          path: target/surefire-reports/TEST-*.xml
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: command-atlas-windows-unsigned-test
+          path: |
+            target/installers/*.msi
+            target/windows-signatures.csv
+            target/installer.sha256
+            target/msi-check.txt
+            target/package-input/notices/
+            target/icons/store-logo.png
           if-no-files-found: error
 
   macos:
@@ -40,77 +61,121 @@ jobs:
       matrix:
         os: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
           cache: maven
+      - name: Test installer and payload checks
+        run: bash packaging/test-check-package.sh
       - name: Build DMG
         run: bash packaging/package.sh dmg
+      - name: Require desktop and platform tests
+        run: java packaging/VerifyTests.java
       - name: Mount, copy and check DMG
         run: bash packaging/verify-macos.sh
-      - uses: actions/upload-artifact@v7
+      - name: Keep JUnit results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests-${{ github.job }}-${{ matrix.os || runner.os }}
+          path: target/surefire-reports/TEST-*.xml
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: command-atlas-${{ matrix.os }}-dmg
-          path: target/installers/*.dmg
+          path: |
+            target/installers/*.dmg
+            target/installers/dmg.sha256
+            target/package-input/notices/
           if-no-files-found: error
 
   deb:
     runs-on: ubuntu-24.04
+    timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
           cache: maven
       - name: Install packaging tools
-        run: sudo apt-get update && sudo apt-get install -y fakeroot dpkg-dev
+        run: sudo apt-get update && sudo apt-get install -y fakeroot dpkg-dev xvfb xauth libgtk-3-0t64
+      - name: Test installer and payload checks
+        run: bash packaging/test-check-package.sh
       - name: Build DEB
-        run: bash packaging/package.sh deb
+        run: xvfb-run -a bash packaging/package.sh deb
+      - name: Require desktop and platform tests
+        run: java packaging/VerifyTests.java
       - name: Install, check and uninstall DEB
         shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get install -y ./target/installers/*.deb
-          trap 'sudo apt-get remove -y command-atlas' EXIT
-          launcher=$(dpkg -L command-atlas | grep '/bin/Command Atlas$')
-          test -x "$launcher"
-          "$launcher" --self-test "$RUNNER_TEMP/atlas-deb-check.txt"
-          cat "$RUNNER_TEMP/atlas-deb-check.txt"
-      - uses: actions/upload-artifact@v7
+        run: bash packaging/verify-linux.sh deb
+      - name: Keep JUnit results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests-${{ github.job }}-${{ matrix.os || runner.os }}
+          path: target/surefire-reports/TEST-*.xml
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: command-atlas-linux-deb
-          path: target/installers/*.deb
+          path: |
+            target/installers/*.deb
+            target/installers/deb.sha256
+            target/package-input/notices/
           if-no-files-found: error
 
   rpm:
     runs-on: ubuntu-24.04
     container: fedora:44
+    timeout-minutes: 35
     steps:
       - name: Install build tools
-        run: dnf install -y git maven rpm-build rpm gtk3 tar gzip unzip findutils
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+        run: dnf install -y git diffutils maven rpm-build rpm gtk3 tar gzip unzip findutils xorg-x11-server-Xvfb xorg-x11-xauth
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
+      - name: Test installer and payload checks
+        run: bash packaging/test-check-package.sh
       - name: Build RPM
-        run: bash packaging/package.sh rpm
-      - name: Install, check and uninstall RPM
         shell: bash
         run: |
           set -euo pipefail
-          dnf install -y ./target/installers/*.rpm
-          trap 'dnf remove -y command-atlas' EXIT
-          launcher=$(rpm -ql command-atlas | grep '/bin/Command Atlas$')
-          test -x "$launcher"
-          "$launcher" --self-test "$RUNNER_TEMP/atlas-rpm-check.txt"
-          cat "$RUNNER_TEMP/atlas-rpm-check.txt"
-      - uses: actions/upload-artifact@v7
+          Xvfb :99 -screen 0 1366x768x24 -nolisten tcp &
+          display_pid=$!
+          trap 'kill "$display_pid" || true' EXIT
+          export DISPLAY=:99
+          bash packaging/package.sh rpm
+      - name: Require desktop and platform tests
+        run: java packaging/VerifyTests.java
+      - name: Install, check and uninstall RPM
+        shell: bash
+        run: bash packaging/verify-linux.sh rpm
+      - name: Keep JUnit results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests-${{ github.job }}-${{ matrix.os || runner.os }}
+          path: target/surefire-reports/TEST-*.xml
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: command-atlas-linux-rpm
-          path: target/installers/*.rpm
+          path: |
+            target/installers/*.rpm
+            target/installers/rpm.sha256
+            target/package-input/notices/
           if-no-files-found: error

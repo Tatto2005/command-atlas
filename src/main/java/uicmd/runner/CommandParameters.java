@@ -3,9 +3,16 @@ package uicmd.runner;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import uicmd.model.CommandEntry;
 
 public final class CommandParameters {
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([A-Za-z][A-Za-z0-9_]*)}");
+    public static List<String> names(CommandEntry entry) {
+        var fields = new ArrayList<>(entry.commandLine());
+        fields.add(entry.workingDirectory());
+        fields.addAll(entry.environment().values());
+        return names(fields);
+    }
     public static List<String> names(Collection<String> values) {
         Set<String> names = new LinkedHashSet<>();
         for (String value : values) {

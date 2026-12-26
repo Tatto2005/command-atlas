@@ -3,3 +3,5 @@
 *.yml text eol=lf
 *.yaml text eol=lf
 *.ps1 text eol=crlf
+# Keep vendor notices byte-for-byte, including upstream whitespace.
+packaging/notices/openjfx-*/** -text -whitespace

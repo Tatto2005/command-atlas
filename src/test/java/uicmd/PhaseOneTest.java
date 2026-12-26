@@ -6,6 +6,10 @@ import uicmd.runner.CommandParser;
 import uicmd.runner.CommandRunner;
 import uicmd.storage.CommandStore;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -50,6 +54,19 @@ class PhaseOneTest {
         assertEquals("invalid record\n", Files.readString(file));
         assertThrows(IOException.class, () -> new CommandStore(file.resolve("child")).save(List.of()));
     }
+    @Test void failedBackupPreservesOriginalStoreAndCleansTemporaryFiles() throws Exception {
+        var store = new CommandStore(temp.resolve("commands.txt"));
+        var original = List.of(new CommandEntry("Original", List.of("echo", "one")));
+        store.save(original);
+        Path backup = Files.createDirectory(temp.resolve("commands.json.bak"));
+        Files.writeString(backup.resolve("block"), "do not overwrite");
+        assertThrows(IOException.class, () -> store.save(List.of()));
+        assertEquals(original, store.load());
+        assertEquals("do not overwrite", Files.readString(backup.resolve("block")));
+        try (var paths = Files.list(temp)) {
+            assertFalse(paths.anyMatch(p -> p.toString().endsWith(".tmp")));
+        }
+    }
     @Test void migratesLegacyWithoutChangingIt() throws Exception {
         Path legacy = temp.resolve("commands.txt");
         String original = "Example\tping\t-n\t4\texample.com\n";
@@ -82,6 +99,19 @@ class PhaseOneTest {
         assertTrue(PlatformSupport.shellCommand(PlatformSupport.OS.WINDOWS, "a | b").contains("/c"));
         assertFalse(PlatformSupport.portabilityWarning(PlatformSupport.OS.LINUX, List.of("ping", "-n", "4")).isEmpty());
         assertFalse(PlatformSupport.portabilityWarning(PlatformSupport.OS.WINDOWS, List.of("ping", "-c", "4")).isEmpty());
+    }
+    @Test
+    @EnabledOnOs(OS.MAC)
+    void finderPathKeepsInheritedToolsAndAddsCommonInstallLocations() {
+        ProcessBuilder builder = new ProcessBuilder();
+        builder.environment().put("PATH", "/usr/bin:/bin");
+        PlatformSupport.prepareEnvironment(builder);
+        var paths = List.of(builder.environment().get("PATH").split(":"));
+        for (String directory : List.of("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin")) {
+            assertTrue(paths.contains(directory), directory);
+            assertTrue(PlatformSupport.commandSearchDirectories().contains(Path.of(directory)), directory);
+        }
+        assertTrue(paths.indexOf("/usr/bin") < paths.indexOf("/opt/homebrew/bin"));
     }
     static List<String> helper(String mode) throws Exception {
         String java = Path.of(System.getProperty("java.home"), "bin",
@@ -157,37 +187,69 @@ class PhaseOneTest {
             assertEquals(1000000, count.get());
         } finally { runner.cancel(); }
     }
-    @Test void cancellationStopsDescendant() throws Exception {
+    @ParameterizedTest
+    @ValueSource(ints = {0, 7})
+    void silentCommandRetainsExitStatus(int expected) throws Exception {
+        var command = new java.util.ArrayList<>(helper("silent"));
+        command.add(Integer.toString(expected));
+        CommandRunner runner = new CommandRunner();
+        var result = new java.util.concurrent.CompletableFuture<Integer>();
+        StringBuffer output = new StringBuffer();
+        runner.run(command, StandardCharsets.UTF_8, output::append, (code, error) -> {
+            if (error == null) result.complete(code);
+            else result.completeExceptionally(new IOException(error));
+        });
+        try {
+            assertEquals(expected, result.get(20, TimeUnit.SECONDS));
+            assertEquals("", output.toString());
+        } finally { runner.cancel(); }
+    }
+    @ParameterizedTest
+    @ValueSource(strings = {"parent", "detachingParent"})
+    void cancellationOrNormalExitStopsDescendantHoldingOutputOpen(String mode) throws Exception {
         CommandRunner runner = new CommandRunner();
         CountDownLatch childStarted = new CountDownLatch(1), done = new CountDownLatch(1);
         StringBuffer output = new StringBuffer();
-        runner.run(helper("parent"), StandardCharsets.UTF_8, s -> {
+        runner.run(helper(mode), StandardCharsets.UTF_8, s -> {
             output.append(s);
             if (output.toString().contains("\n")) childStarted.countDown();
         }, (c, e) -> done.countDown());
         try {
             assertTrue(childStarted.await(20, TimeUnit.SECONDS), output.toString());
             long pid = Long.parseLong(output.toString().trim().split("\\s+")[0]);
-            runner.cancel();
+            if (mode.equals("parent")) runner.cancel();
             assertTrue(done.await(20, TimeUnit.SECONDS));
-            for (int i = 0; i < 50 && isRunning(pid); i++)
+            for (int i = 0; i < 50 && RunFixture.isRunning(pid); i++)
                 Thread.sleep(100);
-            assertFalse(isRunning(pid), "Descendant still running");
+            assertFalse(RunFixture.isRunning(pid), "Descendant still running");
         } finally {
             runner.cancel();
         }
     }
-    private static boolean isRunning(long pid) {
-        if (!ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false)) return false;
-        if (PlatformSupport.OS_TYPE == PlatformSupport.OS.LINUX) {
-            try {
-                String stat = Files.readString(Path.of("/proc", Long.toString(pid), "stat"));
-                int end = stat.lastIndexOf(')');
-                if (end >= 0 && stat.charAt(end + 2) == 'Z') return false;
-            } catch (IOException | IndexOutOfBoundsException ignored) {
-                return ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false);
+    @Test void guardianStopsRunningTreeWhenApplicationExits() throws Exception {
+        // Use a disposable JVM as the watched application. Only fixture processes are started.
+        var command = PlatformSupport.guardianCommand(helper("parent"));
+        Process app = new ProcessBuilder(helper("sleep")).start();
+        try {
+            int parentIndex = command.indexOf("uicmd.runner.ProcessGuardian") + 1;
+            assertTrue(parentIndex > 0);
+            command.set(parentIndex, Long.toString(app.pid()));
+            Process guardian = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.INHERIT).start();
+            try (var output = guardian.inputReader()) {
+                for (int i = 0; i < 200 && guardian.isAlive() && !output.ready(); i++)
+                    Thread.sleep(50);
+                assertTrue(output.ready(), "Guardian did not start the fixture");
+                long child = Long.parseLong(output.readLine());
+                assertTrue(RunFixture.isRunning(child));
+                app.destroyForcibly();
+                assertTrue(guardian.waitFor(20, TimeUnit.SECONDS), "Guardian outlived the application");
+                for (int i = 0; i < 50 && RunFixture.isRunning(child); i++) Thread.sleep(100);
+                assertFalse(RunFixture.isRunning(child), "Descendant outlived the application");
+            } finally {
+                if (guardian.isAlive()) PlatformSupport.terminate(guardian);
             }
+        } finally {
+            if (app.isAlive()) app.destroyForcibly();
         }
-        return true;
     }
 }

@@ -1,22 +1,18 @@
 package uicmd.ui;
 
+import static uicmd.ui.AtlasView.*;
 import uicmd.model.CommandEntry;
 import uicmd.platform.PlatformSupport;
 import uicmd.runner.CommandParser;
-import uicmd.runner.CommandRunner;
 import uicmd.runner.CommandParameters;
 import uicmd.runner.RunSettings;
 import uicmd.storage.CommandStore;
 import uicmd.storage.HistoryStore;
 import javafx.collections.transformation.FilteredList;
+import javafx.collections.transformation.SortedList;
 import javafx.scene.input.KeyCombination;
 import javafx.stage.FileChooser;
-import java.nio.file.Files;
-import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.*;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.prefs.Preferences;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -26,8 +22,6 @@ import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
-import javafx.geometry.Pos;
-import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.input.KeyCode;
@@ -36,37 +30,44 @@ import javafx.scene.layout.*;
 import javafx.stage.Stage;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /** JavaFX command manager. */
 public class App extends Application {
 
     private static final Logger LOG = Logger.getLogger(App.class.getName());
-    private final CommandStore store = new CommandStore(PlatformSupport.storeFile());
-    private final Set<CommandRunner> activeRuns = ConcurrentHashMap.newKeySet();
-    private boolean storageAvailable = true;
+    private final CommandStore store;
+    private final javafx.beans.property.BooleanProperty storageAvailable = new javafx.beans.property.SimpleBooleanProperty(true);
+    private boolean restoring;
+    private final Shortcuts shortcuts;
     private String outputEncoding;
 
     private final ObservableList<CommandEntry> items = FXCollections.observableArrayList();
+    private final Map<CommandEntry, String> searchText = new IdentityHashMap<>();
     private final FilteredList<CommandEntry> visible = new FilteredList<>(items);
-    private final ListView<CommandEntry> listView = new ListView<>(visible);
-    private final TextField search = new TextField();
-    private final ComboBox<String> categoryFilter = new ComboBox<>();
-    private final CheckBox favoritesOnly = new CheckBox("Favorites");
-    private final HistoryStore history = new HistoryStore(PlatformSupport.historyFile());
-    private final ExecutorService historyWriter = Executors.newSingleThreadExecutor(r -> {
-        Thread thread = new Thread(r, "command-history");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final SortedList<CommandEntry> sorted = new SortedList<>(visible);
+    private final ListView<CommandEntry> listView = new ListView<>(sorted);
+    private Dashboard dashboard;
     private final TraySupport tray = new TraySupport();
-    private final Preferences preferences = Preferences.userNodeForPackage(App.class);
-    private boolean light;
+    private final Preferences preferences;
+    private final HistoryWindow history;
+    private final OutputTabs outputs;
+    private final Appearance appearance;
+    private final CommandDrag drag = new CommandDrag(() -> dashboard.manual(), this::reorder, this::collect);
+
+    public App() {
+        this(new CommandStore(PlatformSupport.storeFile()), new HistoryStore(PlatformSupport.historyFile()),
+                Preferences.userNodeForPackage(App.class));
+    }
+
+    App(CommandStore store, HistoryStore records, Preferences preferences) {
+        this.store = store;
+        this.preferences = preferences;
+        shortcuts = new Shortcuts(preferences);
+        appearance = new Appearance(preferences);
+        history = new HistoryWindow(records, preferences, this::error);
+        outputs = new OutputTabs(history, appearance);
+    }
 
     // ------------------------------------------------------------------ UI
 
@@ -76,104 +77,136 @@ public class App extends Application {
             items.setAll(store.load());
         } catch (IOException | RuntimeException ex) {
             LOG.log(Level.WARNING, "Could not load command store", ex);
-            storageAvailable = false;
-            error("Could not load commands. Editing is disabled to protect your saved file.\n" + ex.getMessage());
+            storageAvailable.set(false);
+            error("Could not load commands. Editing is disabled. Use File → Restore backup to review a previous copy.\n" + ex.getMessage());
         }
-        if (storageAvailable && items.isEmpty()) {
+        boolean firstUse = storageAvailable.get() && items.isEmpty() && !store.hasSavedList();
+        if (firstUse) {
             items.add(defaultEntry());
         }
         // Auto-save on every change (added AFTER loading so loading doesn't trigger saves)
         items.addListener((ListChangeListener<CommandEntry>) c -> {
-            refreshCategories();
-            save();
+            while (c.next()) c.getRemoved().forEach(searchText::remove);
+            dashboard.refresh(items);
+            if (!restoring) save();
         });
-        light = preferences.getBoolean("light", false);
 
-        Label title = new Label("Command Atlas");
-        title.getStyleClass().add("app-title");
-        title.setPadding(new Insets(10, 0, 20, 0));
-
-        Button addBtn = makeButton("➕ Add", this::addCommand);
-        Button editBtn = makeButton("✏ Edit", this::editCommand);
-        Button removeBtn = makeButton("🗑 Remove", this::removeCommand);
+        Button addBtn = makeButton("Add command", this::addCommand);
+        addBtn.setGraphic(icon("M1 8 H15 M8 1 V15"));
+        addBtn.getStyleClass().add("primary");
+        addBtn.disableProperty().bind(storageAvailable.not());
+        Button editBtn = makeButton("Edit", this::editCommand);
+        Button removeBtn = makeButton("Remove", this::removeCommand);
+        removeBtn.getStyleClass().add("danger");
+        Button favorite = makeButton("Favorite", this::toggleFavorite);
+        listView.getSelectionModel().selectedItemProperty().addListener((obs, before, selected) ->
+                favorite.setText(selected != null && selected.favorite() ? "Unfavorite" : "Favorite"));
         SplitMenuButton runBtn = new SplitMenuButton();
         runBtn.setText("Run");
         runBtn.setOnAction(e -> runCommand());
-        runBtn.setPrefSize(150, 40);
+        runBtn.getStyleClass().add("primary");
         MenuItem shell = new MenuItem("Run in shell...");
-        shell.setOnAction(e -> runCommand(true));
+        shell.setOnAction(e -> runSelected(true, false));
         MenuItem encoding = new MenuItem("Output encoding...");
         encoding.setOnAction(e -> chooseEncoding());
-        runBtn.getItems().addAll(shell, encoding);
+        runBtn.getItems().addAll(menuItem("Run with input", () -> runSelected(false, true)), shell, encoding);
 
-        HBox controls = new HBox(20, addBtn, editBtn, removeBtn, runBtn);
-        controls.setDisable(!storageAvailable);
-        listView.setDisable(!storageAvailable);
-        controls.setAlignment(Pos.CENTER);
-        controls.setPadding(new Insets(20, 0, 10, 0));
-
+        Button workflow = makeButton("Workflow…", this::workflow);
+        workflow.disableProperty().bind(javafx.beans.binding.Bindings.isEmpty(sorted).or(storageAvailable.not()));
+        HBox controls = row(editBtn, favorite, removeBtn, spacer(), workflow, runBtn);
+        for (Control control : List.<Control>of(editBtn, favorite, removeBtn, runBtn))
+            control.disableProperty().bind(listView.getSelectionModel().selectedItemProperty().isNull().or(storageAvailable.not()));
+        listView.disableProperty().bind(storageAvailable.not());
+        listView.setAccessibleText("Saved commands");
         listView.getStyleClass().add("command-list");
-        listView.setPrefHeight(250);
-        listView.setPlaceholder(new Label("No commands yet. Click “Add” to create one."));
+        Label emptyMessage = label("", "muted");
+        emptyMessage.textProperty().bind(javafx.beans.binding.Bindings.when(javafx.beans.binding.Bindings.isEmpty(items))
+                .then(javafx.beans.binding.Bindings.when(storageAvailable).then("Choose Add command to save your first command.").otherwise("Saved commands could not be loaded."))
+                .otherwise("No matches. Try another search or clear the filters."));
+        listView.setPlaceholder(emptyMessage);
         listView.setCellFactory(lv -> {
-            ListCell<CommandEntry> cell = new ListCell<>() {
-                @Override
-                protected void updateItem(CommandEntry item, boolean empty) {
-                    super.updateItem(item, empty);
-                    boolean portable = item == null || (PlatformSupport.portabilityWarning(PlatformSupport.OS.WINDOWS, item.commandLine()).isEmpty()
-                            && PlatformSupport.portabilityWarning(PlatformSupport.OS.LINUX, item.commandLine()).isEmpty());
-                    setText(empty || item == null ? null : (getIndex() + 1) + ". " + item + "  [" + item.category() + (item.favorite() ? ", favorite" : "") + "]" + (portable ? "" : " [OS-specific]"));
-                }
-            };
+            SavedCommandCell cell = new SavedCommandCell(lv);
+            drag.attach(cell);
+            cell.setOnMouseClicked(e -> {
+                if (!cell.isEmpty() && cell.isSelected() && e.getButton() == MouseButton.PRIMARY
+                        && e.getClickCount() == 2) runCommand();
+            });
             return cell;
         });
-
-        // Shortcuts: double-click / Enter = run, Delete = remove
-        listView.setOnMouseClicked(e -> {
-            if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2) runCommand();
-        });
         listView.setOnKeyPressed(e -> {
+            if (e.isAltDown() || e.isControlDown() || e.isMetaDown() || e.isShiftDown()) return;
             if (e.getCode() == KeyCode.ENTER) runCommand();
             else if (e.getCode() == KeyCode.DELETE) removeCommand();
         });
 
-        search.setPromptText("Search saved commands");
-        categoryFilter.setOnAction(e -> applyFilter());
-        search.textProperty().addListener((obs, old, value) -> applyFilter());
-        favoritesOnly.setOnAction(e -> applyFilter());
-        refreshCategories();
-        HBox filters = new HBox(10, search, categoryFilter, favoritesOnly);
-        filters.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(search, Priority.ALWAYS);
         listView.setContextMenu(commandMenu());
         MenuBar menu = applicationMenu(primaryStage);
-        Button library = new Button("Explore command library");
-        library.getStyleClass().add("action-button");
-        library.setOnAction(e -> {
-            try { CommandLibraryWindow.show(primaryStage, light); }
+        Runnable library = () -> {
+            try { CommandLibraryWindow.show(primaryStage, appearance); }
             catch (IOException ex) { error("Could not open the command library.\n" + ex.getMessage()); }
-        });
-        VBox root = new VBox(10, menu, title, library, filters, listView, controls);
-        root.setAlignment(Pos.TOP_CENTER);
-        root.setPadding(new Insets(25));
+        };
+        dashboard = new Dashboard(this::applyFilter, this::showHistory, library, this::showGuide, drag);
+        dashboard.refresh(items);
+        HBox compactLinks = row(makeButton("History", this::showHistory), makeButton("Command library", library));
+        Button privacy = makeButton("", this::showHistory);
+        privacy.textProperty().bind(javafx.beans.binding.Bindings.when(history.enabledProperty())
+                .then("History on").otherwise("History off"));
+        privacy.setGraphic(icon("M3 8 H17 V18 H3 Z M6 8 V5 A4 4 0 0 1 14 5 V8 M10 12 V14"));
+        privacy.setTooltip(new Tooltip("Manage local run history and recording"));
+        privacy.visibleProperty().bind(dashboard.sidebar.visibleProperty());
+        privacy.managedProperty().bind(privacy.visibleProperty());
+        Label title = label("Command Atlas", "app-title");
+        title.visibleProperty().bind(dashboard.sidebar.visibleProperty());
+        title.managedProperty().bind(title.visibleProperty());
+        HBox header = row(brand(), title, menu, spacer(), privacy, compactLinks);
+        header.getStyleClass().add("header");
+        Label count = label("", "tag");
+        count.textProperty().bind(javafx.beans.binding.Bindings.size(visible).asString());
+        HBox heading = row(dashboard.heading, count, spacer(), addBtn);
+        VBox body = new VBox(16, heading, dashboard.filters, listView, controls);
+        body.setPadding(new Insets(22));
+        body.setMinWidth(0);
+        if (firstUse && !preferences.getBoolean("guideDismissed", false)) {
+            Label tip = label("Start with the library or add a command. Select a saved command to review it before running.", "muted");
+            tip.setWrapText(true);
+            tip.setMinWidth(0);
+            HBox.setHgrow(tip, Priority.ALWAYS);
+            Button dismiss = new Button("Dismiss");
+            HBox welcome = row(tip, makeButton("Quick tour", this::showGuide), dismiss);
+            welcome.getStyleClass().add("welcome");
+            dismiss.setOnAction(e -> {
+                body.getChildren().remove(welcome);
+                preferences.putBoolean("guideDismissed", true);
+            });
+            body.getChildren().add(1, welcome);
+        }
+        BorderPane root = new BorderPane(body, header, null, null, dashboard.sidebar);
+        dashboard.adapt(root, compactLinks);
         root.getStyleClass().add("app-root");
-        applyTheme(root);
+        appearance.apply(root);
         VBox.setVgrow(listView, Priority.ALWAYS);
-        Scene scene = new Scene(root, 850, 560);
+        primaryStage.setMinWidth(800);
+        primaryStage.setMinHeight(510);
+        Scene scene = fittedScene(primaryStage, root, 1080, 660);
         scene.getStylesheets().add(stylesheet());
-        shortcut(scene, "F", search::requestFocus);
-        shortcut(scene, "N", this::addCommand);
-        shortcut(scene, "E", this::editCommand);
-        shortcut(scene, "D", this::duplicateCommand);
-        shortcut(scene, "Shift+H", this::showHistory);
-        shortcut(scene, "R", this::runCommand);
-        shortcut(scene, "Shift+Up", () -> moveCommand(-1));
-        shortcut(scene, "Shift+Down", () -> moveCommand(1));
+        shortcuts.add("Search", dashboard.search::requestFocus);
+        shortcuts.add("Add command", this::addCommand);
+        shortcuts.add("Edit command", this::editCommand);
+        shortcuts.add("Duplicate", this::duplicateCommand);
+        shortcuts.add("History", this::showHistory);
+        shortcuts.add("Run", this::runCommand);
+        shortcuts.add("Move up", () -> moveCommand(-1));
+        shortcuts.add("Move down", () -> moveCommand(1));
+        shortcuts.install(scene);
 
         primaryStage.setTitle("Command Atlas");
+        brandWindow(primaryStage);
         primaryStage.setScene(scene);
         primaryStage.setOnCloseRequest(e -> {
             if (tray.enabled()) { e.consume(); primaryStage.hide(); }
+        });
+        primaryStage.setOnHiding(e -> {
+            if (!tray.enabled()) outputs.closeAll();
         });
         primaryStage.show();
         if (preferences.getBoolean("tray", false)) setTray(true, primaryStage);
@@ -182,7 +215,6 @@ public class App extends Application {
     private Button makeButton(String text, Runnable action) {
         Button btn = new Button(text);
         btn.getStyleClass().add("action-button");
-        btn.setPrefSize(150, 40);
         btn.setOnAction(e -> action.run());
         return btn;
     }
@@ -190,19 +222,27 @@ public class App extends Application {
     private String stylesheet() {
         return java.util.Objects.requireNonNull(App.class.getResource("uicmd.css")).toExternalForm();
     }
-    static <T extends Dialog<?>> T styleDialog(T dialog, boolean light) {
+    static <T extends Dialog<?>> T styleDialog(T dialog, Appearance appearance) {
         DialogPane pane = dialog.getDialogPane();
         pane.getStylesheets().add(java.util.Objects.requireNonNull(App.class.getResource("uicmd.css")).toExternalForm());
-        if (light) pane.getStyleClass().add("light");
+        appearance.apply(pane);
+        if (pane.getButtonTypes().contains(ButtonType.YES)) {
+            ((Button)pane.lookupButton(ButtonType.YES)).setDefaultButton(false);
+            ButtonType decline = pane.getButtonTypes().contains(ButtonType.NO) ? ButtonType.NO : ButtonType.CANCEL;
+            if (pane.lookupButton(decline) instanceof Button button) button.setDefaultButton(true);
+        }
         return dialog;
     }
-    private <T extends Dialog<?>> T styleDialog(T dialog) { return styleDialog(dialog, light); }
+    private <T extends Dialog<?>> T styleDialog(T dialog) { return styleDialog(dialog, appearance); }
 
     // ------------------------------------------------------------ Actions
 
     private void addCommand() {
-        if (!storageAvailable) return;
-        showEditor("Add Command", null).ifPresent(items::add);
+        if (!storageAvailable.get()) return;
+        showEditor(null).ifPresent(entry -> {
+            items.add(entry);
+            reveal(entry);
+        });
     }
 
     private void editCommand() {
@@ -211,17 +251,17 @@ public class App extends Application {
             info("Select a command first.");
             return;
         }
-        showEditor("Edit Command", items.get(index)).ifPresent(updated -> {
+        showEditor(items.get(index)).ifPresent(updated -> {
             items.set(index, updated);
-            listView.getSelectionModel().select(updated);
+            reveal(updated);
         });
     }
 
     private void removeCommand() {
         int index = selectedIndex();
         if (index < 0) return;
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
-                "Remove “" + items.get(index).description() + "”?", ButtonType.YES, ButtonType.NO);
+        Alert confirm = styleDialog(new Alert(Alert.AlertType.CONFIRMATION,
+                "Remove “" + items.get(index).description() + "”?", ButtonType.YES, ButtonType.NO));
         confirm.setHeaderText(null);
         if (confirm.showAndWait().orElse(ButtonType.NO) == ButtonType.YES) {
             items.remove(index);
@@ -229,9 +269,7 @@ public class App extends Application {
     }
 
     private int selectedIndex() {
-        CommandEntry selected = listView.getSelectionModel().getSelectedItem();
-        for (int i = 0; i < items.size(); i++) if (items.get(i) == selected) return i;
-        return -1;
+        return identityIndex(listView.getSelectionModel().getSelectedItem());
     }
 
     private Set<String> categories() {
@@ -240,49 +278,85 @@ public class App extends Application {
         items.forEach(entry -> result.add(entry.category()));
         return result;
     }
-    private void refreshCategories() {
-        String selected = categoryFilter.getValue();
-        List<String> choices = new ArrayList<>(List.of("All categories"));
-        choices.addAll(categories());
-        categoryFilter.getItems().setAll(choices);
-        categoryFilter.setValue(choices.contains(selected) ? selected : choices.getFirst());
-        applyFilter();
+    private void reveal(CommandEntry entry) {
+        if (!visible.contains(entry)) dashboard.reset();
+        selectExact(entry);
+        listView.scrollTo(listView.getSelectionModel().getSelectedIndex());
+    }
+    private void selectExact(CommandEntry entry) {
+        // Identical saved commands can occupy different rows.
+        if (entry != null) for (int i = 0; i < sorted.size(); i++) {
+            if (sorted.get(i) == entry) {
+                listView.getSelectionModel().select(i);
+                return;
+            }
+        }
+        listView.getSelectionModel().clearSelection();
     }
     private void applyFilter() {
-        String query = search.getText().strip().toLowerCase(Locale.ROOT);
-        String category = categoryFilter.getValue();
-        visible.setPredicate(entry -> (!favoritesOnly.isSelected() || entry.favorite())
-                && (category == null || category.equals("All categories") || entry.category().equalsIgnoreCase(category))
-                && (entry.description() + " " + entry.category() + " " + String.join(" ", entry.commandLine()))
-                    .toLowerCase(Locale.ROOT).contains(query));
+        String query = dashboard.search.getText().strip().toLowerCase(Locale.ROOT);
+        String category = dashboard.current();
+        CommandEntry selected = listView.getSelectionModel().getSelectedItem();
+        sorted.setComparator(dashboard.options.comparator());
+        visible.setPredicate(entry -> dashboard.options.includes(entry) && (!dashboard.favorites.isSelected() || entry.favorite())
+                && (category == null || entry.category().equalsIgnoreCase(category))
+                && (query.isEmpty() || searchText.computeIfAbsent(entry, App::searchable).contains(query)));
+        selectExact(selected);
+    }
+    private static String searchable(CommandEntry entry) {
+        return (entry.description() + " " + entry.category() + " " + String.join(" ", entry.commandLine()))
+                .toLowerCase(Locale.ROOT);
     }
     private void duplicateCommand() {
         int index = selectedIndex();
-        if (!storageAvailable || index < 0) return;
+        if (!storageAvailable.get() || index < 0) return;
         CommandEntry e = items.get(index);
         CommandEntry copy = new CommandEntry(e.description() + " (copy)", e.commandLine(), e.category(),
                 false, e.workingDirectory(), e.environment(), e.timeoutSeconds(), e.confirmRun());
         items.add(index + 1, copy);
-        listView.getSelectionModel().select(copy);
+        reveal(copy);
     }
     private void toggleFavorite() {
         int index = selectedIndex();
-        if (!storageAvailable || index < 0) return;
+        if (!storageAvailable.get() || index < 0) return;
         CommandEntry entry = items.get(index);
         CommandEntry updated = entry.withFavorite(!entry.favorite());
         items.set(index, updated);
-        listView.getSelectionModel().select(updated);
+        selectExact(updated);
     }
     private void moveCommand(int direction) {
         int index = selectedIndex();
-        int destination = index + direction;
-        if (!storageAvailable || index < 0 || destination < 0 || destination >= items.size()) return;
-        if (visible.size() != items.size()) { info("Clear filters to reorder commands."); return; }
+        if (index < 0) return;
+        if (!dashboard.manual()) { info("Choose Reset to restore saved order before moving commands."); return; }
+        reorder(items.get(index), direction < 0 ? index - 1 : index + 2);
+    }
+
+    private int identityIndex(CommandEntry entry) {
+        for (int i = 0; i < items.size(); i++) if (items.get(i) == entry) return i;
+        return -1;
+    }
+
+    void reorder(CommandEntry entry, int boundary) {
+        if (!storageAvailable.get() || !dashboard.manual() || boundary < 0 || boundary > items.size()) return;
+        int index = identityIndex(entry);
+        if (index < 0) return;
+        int destination = index < boundary ? boundary - 1 : boundary;
+        if (destination == index) return;
         List<CommandEntry> reordered = new ArrayList<>(items);
-        Collections.swap(reordered, index, destination);
-        CommandEntry selected = items.get(index);
+        reordered.remove(index);
+        reordered.add(destination, entry);
         items.setAll(reordered);
-        listView.getSelectionModel().select(selected);
+        reveal(entry);
+    }
+
+    void collect(CommandEntry entry, String name) {
+        int index = identityIndex(entry);
+        if (!storageAvailable.get() || index < 0 || name.equalsIgnoreCase(entry.category())) return;
+        CommandEntry moved = new CommandEntry(entry.description(), entry.commandLine(), name, entry.favorite(),
+                entry.workingDirectory(), entry.environment(), entry.timeoutSeconds(), entry.confirmRun());
+        items.set(index, moved);
+        dashboard.select(name, false);
+        reveal(moved);
     }
     private ContextMenu commandMenu() {
         ContextMenu menu = new ContextMenu();
@@ -290,7 +364,7 @@ public class App extends Application {
                 menuItem("Duplicate", this::duplicateCommand), menuItem("Toggle favorite", this::toggleFavorite),
                 menuItem("Move up", () -> moveCommand(-1)), menuItem("Move down", () -> moveCommand(1)),
                 menuItem("Remove", this::removeCommand));
-        menu.setOnShowing(e -> menu.getItems().forEach(item -> item.setDisable(!storageAvailable || selectedIndex() < 0)));
+        menu.setOnShowing(e -> menu.getItems().forEach(item -> item.setDisable(!storageAvailable.get() || selectedIndex() < 0)));
         return menu;
     }
     private MenuItem menuItem(String label, Runnable action) {
@@ -298,43 +372,32 @@ public class App extends Application {
         item.setOnAction(e -> action.run());
         return item;
     }
-    private void shortcut(Scene scene, String key, Runnable action) {
-        scene.getAccelerators().put(KeyCombination.keyCombination("Shortcut+" + key), () -> {
-            if (storageAvailable) action.run();
-        });
-    }
     private MenuBar applicationMenu(Stage stage) {
         Menu file = new Menu("File");
         file.getItems().addAll(menuItem("Import commands...", this::importCommands),
-                menuItem("Export commands...", this::exportCommands), new SeparatorMenuItem(),
+                menuItem("Export commands...", this::exportCommands),
+                menuItem("Restore backup...", this::restoreBackup), new SeparatorMenuItem(),
                 menuItem("Run history...", this::showHistory), new SeparatorMenuItem(),
                 menuItem("Exit", () -> exitApplication(stage)));
         Menu view = new Menu("View");
-        CheckMenuItem theme = new CheckMenuItem("Light theme");
-        theme.setSelected(light);
-        theme.setOnAction(e -> {
-            light = theme.isSelected();
-            preferences.putBoolean("light", light);
-            applyTheme(stage.getScene().getRoot());
-        });
+        appearance.addTo(view);
         CheckMenuItem trayOption = new CheckMenuItem("Use system tray");
         trayOption.setSelected(preferences.getBoolean("tray", false) && tray.available());
         trayOption.setDisable(!tray.available());
         trayOption.setOnAction(e -> {
             if (!setTray(trayOption.isSelected(), stage)) trayOption.setSelected(false);
         });
-        view.getItems().addAll(theme, trayOption);
+        view.getItems().addAll(menuItem("Keyboard shortcuts...", () -> shortcuts.edit(appearance)), trayOption);
         Menu commands = new Menu("Commands");
         commands.getItems().addAll(menuItem("Add", this::addCommand), menuItem("Edit", this::editCommand),
                 menuItem("Duplicate", this::duplicateCommand), menuItem("Toggle favorite", this::toggleFavorite),
                 menuItem("Move up", () -> moveCommand(-1)), menuItem("Move down", () -> moveCommand(1)),
                 menuItem("Remove", this::removeCommand));
-        commands.setDisable(!storageAvailable);
-        return new MenuBar(file, commands, view);
-    }
-    private void applyTheme(Node root) {
-        root.getStyleClass().remove("light");
-        if (light) root.getStyleClass().add("light");
+        commands.getItems().addAll(new SeparatorMenuItem(), menuItem("Workflow...", this::workflow));
+        commands.disableProperty().bind(storageAvailable.not());
+        Menu help = new Menu("Help");
+        help.getItems().add(menuItem("Getting started", this::showGuide));
+        return new MenuBar(file, commands, view, help);
     }
     private boolean setTray(boolean enable, Stage stage) {
         if (!enable) {
@@ -383,7 +446,7 @@ public class App extends Application {
         return dialog.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK;
     }
     private void importCommands() {
-        if (!storageAvailable) return;
+        if (!storageAvailable.get()) return;
         var file = commandChooser().showOpenDialog(listView.getScene().getWindow());
         if (file == null) return;
         try {
@@ -393,8 +456,46 @@ public class App extends Application {
             if (preview("Import preview", incoming)) items.addAll(incoming);
         } catch (IOException | RuntimeException ex) { error("Could not import commands: " + ex.getMessage()); }
     }
+    private void restoreBackup() {
+        try {
+            var available = store.backups();
+            if (available.isEmpty()) {
+                info("No backup yet. Command Atlas keeps up to three previous versions when you change a saved list.");
+                return;
+            }
+            List<String> labels = new ArrayList<>();
+            var format = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+                    .withZone(java.time.ZoneId.systemDefault());
+            for (var path : available) labels.add(path.getFileName() + "   ·   " +
+                    format.format(java.nio.file.Files.getLastModifiedTime(path).toInstant()));
+            var choose = styleDialog(new ChoiceDialog<>(labels.getFirst(), labels));
+            choose.setTitle("Restore backup");
+            choose.setHeaderText("Choose a backup to preview. Newest copy first.");
+            var choice = choose.showAndWait();
+            if (choice.isEmpty()) return;
+            var path = available.get(labels.indexOf(choice.get()));
+            var entries = store.readPortable(path);
+            if (!preview("Backup preview", entries)) return;
+            var confirm = styleDialog(new Alert(Alert.AlertType.CONFIRMATION,
+                    "Replace your current list with these " + entries.size() +
+                    " commands? Unsaved changes will be lost. The original commands.txt will stay untouched.",
+                    ButtonType.CANCEL, ButtonType.YES));
+            confirm.setHeaderText("Restore " + path.getFileName() + "?");
+            if (confirm.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.YES) return;
+            var preserved = store.restore(path, entries);
+            restoring = true;
+            try {
+                items.setAll(entries);
+                storageAvailable.set(true);
+                dashboard.reset();
+                listView.getSelectionModel().clearSelection();
+            } finally { restoring = false; }
+            info("Backup restored." + (preserved == null ? "" : "\nPrevious unreadable file saved at " + preserved));
+        } catch (IOException | RuntimeException ex) { error("Could not restore backup. " + ex.getMessage()); }
+    }
+
     private void exportCommands() {
-        if (!storageAvailable || !preview("Export preview", List.copyOf(items))) return;
+        if (!storageAvailable.get() || !preview("Export preview", List.copyOf(items))) return;
         FileChooser chooser = commandChooser();
         chooser.setInitialFileName("commands-export.json");
         var file = chooser.showSaveDialog(listView.getScene().getWindow());
@@ -402,63 +503,55 @@ public class App extends Application {
         try { store.writePortable(file.toPath(), List.copyOf(items)); }
         catch (IOException | RuntimeException ex) { error("Could not export commands: " + ex.getMessage()); }
     }
+    private void showGuide() {
+        Dialog<Void> guide = styleDialog(new Dialog<>());
+        guide.setTitle("Getting started");
+        guide.initOwner(listView.getScene().getWindow());
+        guide.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+        VBox steps = new VBox(12, label("Your first command", "heading"));
+        steps.setPadding(new Insets(16));
+        for (String[] step : new String[][] {
+                {"1   Explore the library", "Look up a task and choose your operating system. Copying an example does not run it."},
+                {"2   Save a program", "Choose Add command. If Git is installed, enter git as the executable and --version as the argument. Type a new collection name or choose an existing one."},
+                {"3   Review and run", "Select a command and choose Run, or press Enter. Use the Run menu for shell features such as pipes. Only run commands you trust."},
+                {"4   Control your history", "History saves recent output locally. Turn off Save run history before working with sensitive information."}
+        }) {
+            Label text = label(step[1], "muted");
+            text.setMaxWidth(450);
+            text.setWrapText(true);
+            steps.getChildren().addAll(label(step[0], "row-title"), text);
+        }
+        guide.getDialogPane().setContent(steps);
+        guide.showAndWait();
+    }
+
     private void showHistory() {
-        List<HistoryStore.Entry> entries;
-        try { entries = history.load(); }
-        catch (IOException ex) { error("Could not load history: " + ex.getMessage()); return; }
-        Stage stage = new Stage();
-        stage.setTitle("Run history");
-        TextField query = new TextField();
-        query.setPromptText("Search history and output");
-        var source = FXCollections.observableArrayList(entries);
-        FilteredList<HistoryStore.Entry> filtered = new FilteredList<>(source);
-        query.textProperty().addListener((obs, old, value) -> filtered.setPredicate(entry ->
-                (entry.toString() + " " + entry.output()).toLowerCase(Locale.ROOT).contains(value.toLowerCase(Locale.ROOT))));
-        ListView<HistoryStore.Entry> list = new ListView<>(filtered);
-        TextArea area = new TextArea();
-        area.setEditable(false);
-        area.getStyleClass().add("output-area");
-        list.getSelectionModel().selectedItemProperty().addListener((obs, old, selected) ->
-                area.setText(selected == null ? "" : selected.output()));
-        SplitPane split = new SplitPane(list, area);
-        split.setOrientation(javafx.geometry.Orientation.VERTICAL);
-        split.setDividerPositions(.35);
-        VBox root = new VBox(8, new Label("History is stored locally and may contain sensitive output."),
-                query, split, OutputTools.bar(area, stage));
-        root.setPadding(new Insets(12));
-        VBox.setVgrow(split, Priority.ALWAYS);
-        Scene scene = new Scene(root, 760, 520);
-        scene.getStylesheets().add(stylesheet());
-        applyTheme(root);
-        stage.setScene(scene);
-        stage.show();
+        history.show((Stage) listView.getScene().getWindow(), appearance, stylesheet());
     }
 
-    private Optional<Map<String, String>> promptParameters(CommandEntry entry) {
-        List<String> fields = new ArrayList<>(entry.commandLine());
-        fields.add(entry.workingDirectory());
-        fields.addAll(entry.environment().values());
-        Map<String, String> values = new LinkedHashMap<>();
-        for (String name : CommandParameters.names(fields)) {
-            TextInputDialog dialog = styleDialog(new TextInputDialog());
-            dialog.setTitle("Command parameter");
-            dialog.setHeaderText("Enter a value for {" + name + "}");
-            var value = dialog.showAndWait();
-            if (value.isEmpty()) return Optional.empty();
-            values.put(name, value.get());
-        }
-        return Optional.of(values);
-    }
+    private void runCommand() { runSelected(false, false); }
 
-    private void runCommand() { runCommand(false); }
-
-    private void runCommand(boolean forceShell) {
+    private void runSelected(boolean forceShell, boolean interactive) {
+        if (!storageAvailable.get()) return;
         CommandEntry entry = listView.getSelectionModel().getSelectedItem();
-        if (entry == null) {
-            info("Select a command first.");
-            return;
-        }
-        Optional<Map<String, String>> parameters = promptParameters(entry);
+        if (entry == null) { info("Select a command first."); return; }
+        runEntry(entry, forceShell, interactive, "", null);
+    }
+
+    private void workflow() {
+        if (sorted.isEmpty()) { info("Choose a view with saved commands first."); return; }
+        RunDialogs.workflow(List.copyOf(sorted), appearance, listView.getScene().getWindow())
+                .ifPresent(steps -> runStep(steps, 0));
+    }
+
+    private void runStep(List<CommandEntry> steps, int index) {
+        String step = "Step " + (index + 1) + " of " + steps.size() + "   ·   ";
+        Runnable next = index + 1 == steps.size() ? null : () -> runStep(steps, index + 1);
+        runEntry(steps.get(index), false, false, step, next);
+    }
+
+    private void runEntry(CommandEntry entry, boolean forceShell, boolean interactive, String step, Runnable next) {
+        var parameters = RunDialogs.parameters(entry, appearance, listView.getScene().getWindow());
         if (parameters.isEmpty()) return;
         Map<String, String> values = parameters.get();
         List<String> commandLine = entry.commandLine().stream().map(s -> CommandParameters.expand(s, values)).toList();
@@ -495,7 +588,7 @@ public class App extends Application {
                     ButtonType.YES, ButtonType.NO));
             if (confirm.showAndWait().orElse(ButtonType.NO) != ButtonType.YES) return;
         }
-        showOutputWindow(entry, commandLine, settings);
+        outputs.open(entry, commandLine, settings, PlatformSupport.outputCharset(outputEncoding), interactive, step, next);
     }
 
     private Optional<String> reviewShell(List<String> commandLine) {
@@ -520,114 +613,25 @@ public class App extends Application {
         });
     }
 
-    private Optional<CommandEntry> showEditor(String title, CommandEntry existing) {
-        return CommandEditor.show(existing, categories(), light);
-    }
-
-    /** Runs the command on a background thread and streams its output live into a window. */
-    private void showOutputWindow(CommandEntry entry, List<String> commandLine, RunSettings settings) {
-        TextArea area = new TextArea();
-        area.setEditable(false);
-        area.setWrapText(true);
-        area.getStyleClass().add("output-area");
-
-        Label status = new Label("Running…");
-        Button stopBtn = new Button("⏹ Stop");
-        Button closeBtn = new Button("Close");
-        HBox bar = new HBox(10, status, new Region(), stopBtn, closeBtn);
-        HBox.setHgrow(bar.getChildren().get(1), Priority.ALWAYS);
-        bar.setAlignment(Pos.CENTER_LEFT);
-        bar.setPadding(new Insets(8));
-
-        BorderPane pane = new BorderPane(area);
-
-        Stage stage = new Stage();
-        stage.setTitle("Output: " + entry.description());
-        VBox bottom = new VBox(6, OutputTools.bar(area, stage), bar);
-        bottom.setPadding(new Insets(8));
-        pane.setBottom(bottom);
-        applyTheme(pane);
-        Scene scene = new Scene(pane, 760, 480);
-        scene.getStylesheets().add(stylesheet());
-        stage.setScene(scene);
-        stage.show();
-
-        CommandRunner runner = new CommandRunner();
-        activeRuns.add(runner);
-        UiOutput output = new UiOutput(area);
-        runner.run(commandLine, settings, PlatformSupport.outputCharset(outputEncoding), output::accept, (code, failure) -> {
-            activeRuns.remove(runner);
-            if (failure != null) output.accept("\nError executing command: " + failure + "\n");
-            Platform.runLater(() -> {
-                String result = runner.timedOut() ? "Timed out" : runner.cancelled() ? "Stopped" : failure != null ? "Failed" : "Exit " + code;
-                status.setText(result);
-                stopBtn.setDisable(true);
-                var record = new HistoryStore.Entry(Instant.now().toString(), entry.description(), result, area.getText());
-                if (!historyWriter.isShutdown()) historyWriter.submit(() -> {
-                    try { history.append(record); }
-                    catch (IOException ex) { LOG.log(Level.WARNING, "Could not save run history", ex); }
-                });
-            });
-        });
-        stopBtn.setOnAction(e -> runner.cancel());
-        closeBtn.setOnAction(e -> stage.close());
-        stage.setOnHiding(e -> {
-            output.close();
-            runner.cancel();
-        });
-    }
-
-    /** Coalesce output updates and retain a bounded tail in the text area. */
-    private static final class UiOutput {
-        private static final int PENDING_LIMIT = 65536, DISPLAY_LIMIT = 250000;
-        private final TextArea area;
-        private final StringBuilder pending = new StringBuilder();
-        private boolean scheduled, closed, dropped;
-        UiOutput(TextArea area) { this.area = area; }
-        synchronized void accept(String text) {
-            if (closed) return;
-            pending.append(text);
-            if (pending.length() > PENDING_LIMIT) {
-                pending.delete(0, pending.length() - PENDING_LIMIT);
-                dropped = true;
-            }
-            if (!scheduled) {
-                scheduled = true;
-                Platform.runLater(this::flush);
-            }
-        }
-        private void flush() {
-            String text;
-            synchronized (this) {
-                if (closed) return;
-                text = (dropped ? "\n[Output truncated]\n" : "") + pending;
-                pending.setLength(0);
-                dropped = false;
-                scheduled = false;
-            }
-            area.appendText(text);
-            if (area.getLength() > DISPLAY_LIMIT) area.deleteText(0, area.getLength() - DISPLAY_LIMIT);
-        }
-        synchronized void close() { closed = true; pending.setLength(0); }
+    private Optional<CommandEntry> showEditor(CommandEntry existing) {
+        return CommandEditor.show(existing, categories(), dashboard.current(), appearance);
     }
 
     @Override
     public void stop() {
-        activeRuns.forEach(CommandRunner::cancel);
+        outputs.closeAll();
         tray.disable();
-        historyWriter.shutdown();
-        try { historyWriter.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS); }
-        catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
+        history.shutdown();
     }
 
     private void info(String message) {
-        Alert alert = new Alert(Alert.AlertType.INFORMATION, message);
+        Alert alert = styleDialog(new Alert(Alert.AlertType.INFORMATION, message));
         alert.setHeaderText(null);
         alert.show();
     }
 
     private void error(String message) {
-        Alert alert = new Alert(Alert.AlertType.ERROR, message);
+        Alert alert = styleDialog(new Alert(Alert.AlertType.ERROR, message));
         alert.setHeaderText(null);
         alert.show();
     }
@@ -639,7 +643,7 @@ public class App extends Application {
     }
 
     private void save() {
-        if (!storageAvailable) return;
+        if (!storageAvailable.get()) return;
         try {
             store.save(List.copyOf(items));
         } catch (IOException | RuntimeException ex) {

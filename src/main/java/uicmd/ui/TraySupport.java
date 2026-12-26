@@ -2,7 +2,7 @@ package uicmd.ui;
 
 import javafx.application.Platform;
 import java.awt.*;
-import java.awt.image.BufferedImage;
+import javax.imageio.ImageIO;
 import java.util.function.BooleanSupplier;
 
 /** Optional desktop tray integration. The main window remains available when unsupported. */
@@ -20,11 +20,9 @@ final class TraySupport {
         try {
             EventQueue.invokeAndWait(() -> {
                 try {
-                    BufferedImage image = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
-                    Graphics2D g = image.createGraphics();
-                    g.setColor(new Color(0x17232b)); g.fillRoundRect(0, 0, 32, 32, 8, 8);
-                    g.setColor(new Color(0x00eaff)); g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 23));
-                    g.drawString(">", 8, 24); g.dispose();
+                    var size = SystemTray.getSystemTray().getTrayIconSize();
+                    Image image = ImageIO.read(TraySupport.class.getResource("command-atlas.png"))
+                            .getScaledInstance(size.width, size.height, Image.SCALE_SMOOTH);
                     PopupMenu menu = new PopupMenu();
                     MenuItem open = new MenuItem("Open");
                     open.addActionListener(e -> Platform.runLater(show));
@@ -35,7 +33,7 @@ final class TraySupport {
                     icon.setImageAutoSize(true);
                     icon.addActionListener(e -> Platform.runLater(show));
                     SystemTray.getSystemTray().add(icon);
-                } catch (AWTException | RuntimeException ex) { icon = null; }
+                } catch (AWTException | java.io.IOException | RuntimeException ex) { icon = null; }
             });
             return icon != null;
         } catch (Exception | LinkageError ex) { icon = null; return false; }

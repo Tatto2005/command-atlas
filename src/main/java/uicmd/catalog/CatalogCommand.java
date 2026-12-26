@@ -15,8 +15,12 @@ public record CatalogCommand(String name, String systems, String category, Strin
 
     public boolean matches(String query) {
         String term = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        return term.isEmpty() || searchText().contains(term);
+    }
+
+    public String searchText() {
         return (name + " " + category + " " + description + " " + example + " " + note)
-                .toLowerCase(Locale.ROOT).contains(term);
+                .toLowerCase(Locale.ROOT);
     }
 
     public String systemNames() {

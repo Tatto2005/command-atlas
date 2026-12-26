@@ -5,6 +5,7 @@ import uicmd.model.CommandEntry;
 import java.io.IOException;
 import java.nio.file.*;
 import java.util.List;
+import uicmd.platform.PlatformSupport;
 
 /** Versioned JSON storage with non-destructive migration from commands.txt. */
 public final class CommandStore {
@@ -18,6 +19,10 @@ public final class CommandStore {
         this.legacy = legacy;
         String name = legacy.getFileName().toString();
         this.json = legacy.resolveSibling(name.replaceFirst("\\.txt$", "") + ".json");
+    }
+
+    public boolean hasSavedList() {
+        return Files.exists(json) || Files.exists(legacy);
     }
 
     public List<CommandEntry> load() throws IOException {
@@ -39,6 +44,29 @@ public final class CommandStore {
     public List<CommandEntry> readPortable(Path file) throws IOException {
         return decode(Files.readAllBytes(file));
     }
+    public List<Path> backups() {
+        return PlatformSupport.commandBackups(json).stream()
+                .filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)).toList();
+    }
+
+    /** Restore exactly the reviewed entries. Keep the selected backup intact if the primary is damaged. */
+    public Path restore(Path backup, List<CommandEntry> reviewed) throws IOException {
+        if (!backups().contains(backup) || !readPortable(backup).equals(reviewed))
+            throw new IOException("The backup has changed. Please preview it again.");
+        Path preserved = null;
+        if (Files.exists(json, LinkOption.NOFOLLOW_LINKS)) {
+            if (!Files.isRegularFile(json, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Expected a regular command file.");
+            byte[] current = Files.readAllBytes(json);
+            try {
+                decode(current);
+            } catch (IOException unreadable) {
+                preserved = Files.createTempFile(json.toAbsolutePath().getParent(), "before-restore-", ".json");
+                Files.write(preserved, current);
+            }
+        }
+        write(reviewed, preserved == null);
+        return preserved;
+    }
     public void writePortable(Path file, List<CommandEntry> entries) throws IOException {
         validate(new Document(VERSION, entries));
         byte[] bytes;
@@ -50,7 +78,8 @@ public final class CommandStore {
         }
         Path target = file.toAbsolutePath().normalize();
         if (target.equals(json.toAbsolutePath().normalize()) || target.equals(legacy.toAbsolutePath().normalize())
-                || target.equals(json.resolveSibling(json.getFileName() + ".bak").toAbsolutePath().normalize())
+                || PlatformSupport.isRecoveryCopy(target, json.toAbsolutePath().normalize().getParent())
+                || PlatformSupport.commandBackups(json.toAbsolutePath().normalize()).contains(target)
                 || target.equals(legacy.resolveSibling("history.json").toAbsolutePath().normalize()))
             throw new IOException("Choose a file outside the application command store");
         Path temp = Files.createTempFile(target.getParent(), "export-", ".tmp");
@@ -61,6 +90,10 @@ public final class CommandStore {
     }
 
     public void save(List<CommandEntry> entries) throws IOException {
+        write(entries, true);
+    }
+
+    private void write(List<CommandEntry> entries, boolean rotate) throws IOException {
         byte[] bytes;
         try {
             validate(new Document(VERSION, entries));
@@ -72,7 +105,6 @@ public final class CommandStore {
         Path directory = json.toAbsolutePath().getParent();
         Files.createDirectories(directory);
         Path temp = Files.createTempFile(directory, "commands-", ".tmp");
-        Path backupTemp = null;
         try {
             Files.write(temp, bytes);
             if (!decode(Files.readAllBytes(temp)).equals(entries)) throw new IOException("Written JSON failed verification");
@@ -83,17 +115,29 @@ public final class CommandStore {
             } catch (NoSuchFileException absent) {
                 previousJson = false;
             }
-            if (previousJson) {
-                backupTemp = Files.createTempFile(directory, "backup-", ".tmp");
-                Files.copy(json, backupTemp, StandardCopyOption.REPLACE_EXISTING);
-                Files.move(backupTemp, json.resolveSibling(json.getFileName() + ".bak"),
-                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            if (previousJson && rotate) {
+                var copies = PlatformSupport.commandBackups(json);
+                byte[] previous = Files.readAllBytes(json);
+                decode(previous);
+                for (int i = copies.size() - 1; i > 0; i--) {
+                    Path from = copies.get(i - 1);
+                    if (Files.isRegularFile(from, LinkOption.NOFOLLOW_LINKS))
+                        snapshot(copies.get(i), Files.readAllBytes(from));
+                }
+                snapshot(copies.getFirst(), previous);
             }
             Files.move(temp, json, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally {
             Files.deleteIfExists(temp);
-            if (backupTemp != null) Files.deleteIfExists(backupTemp);
         }
+    }
+
+    private void snapshot(Path target, byte[] bytes) throws IOException {
+        Path temp = Files.createTempFile(target.toAbsolutePath().getParent(), "backup-", ".tmp");
+        try {
+            Files.write(temp, bytes);
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally { Files.deleteIfExists(temp); }
     }
 
     private List<CommandEntry> decode(byte[] bytes) throws IOException {
