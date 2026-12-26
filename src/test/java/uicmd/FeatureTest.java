@@ -56,7 +56,10 @@ class FeatureTest {
                 StandardCharsets.UTF_8, output::append, (c, e) -> done.countDown());
         try {
             assertTrue(done.await(20, TimeUnit.SECONDS));
-            assertEquals("value|" + temp.toAbsolutePath(), output.toString());
+            String[] values = output.toString().split("\\|", 2);
+            assertEquals(2, values.length, output.toString());
+            assertEquals("value", values[0]);
+            assertTrue(Files.isSameFile(temp, Path.of(values[1])), output.toString());
         } finally { runner.cancel(); }
     }
     @Test void timeoutCancelsRun() throws Exception {

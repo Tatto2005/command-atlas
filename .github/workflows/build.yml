@@ -108,7 +108,11 @@ jobs:
           java-version: '25'
           cache: maven
       - name: Install packaging tools
-        run: sudo apt-get update && sudo apt-get install -y fakeroot dpkg-dev xvfb xauth libgtk-3-0t64
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fakeroot dpkg-dev xvfb xauth libgtk-3-0t64 xdg-utils
+          # Minimal runners lack the system menu directory used by xdg-desktop-menu.
+          sudo mkdir -p /usr/share/desktop-directories
       - name: Test installer and payload checks
         run: bash packaging/test-check-package.sh
       - name: Build DEB
@@ -140,7 +144,9 @@ jobs:
     timeout-minutes: 35
     steps:
       - name: Install build tools
-        run: dnf install -y git diffutils maven rpm-build rpm gtk3 tar gzip unzip findutils xorg-x11-server-Xvfb xorg-x11-xauth
+        run: |
+          dnf install -y git diffutils maven rpm-build rpm gtk3 tar gzip unzip findutils xorg-x11-server-Xvfb xorg-x11-xauth xdg-utils
+          mkdir -p /usr/share/desktop-directories
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

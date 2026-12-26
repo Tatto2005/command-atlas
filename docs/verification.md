@@ -40,7 +40,7 @@ Use a disposable account and temporary test data. Use Narrator on Windows, Voice
 
 ## CI and other platforms
 
-There is no configured Git remote in this checkout. No CI results were verified. Windows skipped the macOS Finder PATH and Unix executable-permission tests. The Linux package script and macOS verification script passed Bash syntax checks on Windows. No native macOS Intel or Apple Silicon DMG, Linux DEB or RPM build or installation was run here. The simulated tray fallback passed, but a live Linux desktop without tray support still needs testing.
+The [first GitHub Actions run](https://github.com/Tatto2005/command-atlas/actions/runs/51959196828) exposed a macOS path alias, a cancellation race and a missing Ubuntu desktop menu directory. Use the [workflow history](https://github.com/Tatto2005/command-atlas/actions/workflows/build.yml) to check the exact commit being evaluated. The local Windows suite skipped the macOS Finder PATH and Unix executable-permission tests. The Linux package script and macOS verification script passed Bash syntax checks on Windows. No native macOS Intel or Apple Silicon DMG, Linux DEB or RPM build or installation was run here. The simulated tray fallback passed, but a live Linux desktop without tray support still needs testing.
 
 ## Phase 8 packaging checks
 

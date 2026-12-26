@@ -130,6 +130,9 @@ public final class CommandRunner {
                 }
                 code = started.waitFor();
             } catch (IOException | RuntimeException ex) {
+                // Stopping the process can close stdout while the worker is reading it.
+                // Keep the requested stop or timeout as the result in that case.
+                if (ex instanceof IOException && cancelled.get()) return;
                 LOG.log(Level.WARNING, "Command execution failed", ex);
                 error = ex.getMessage();
                 cancel();
