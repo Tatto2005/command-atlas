@@ -40,7 +40,19 @@ Use a disposable account and temporary test data. Use Narrator on Windows, Voice
 
 ## CI and other platforms
 
-The [first GitHub Actions run](https://github.com/Tatto2005/command-atlas/actions/runs/51959196828) exposed a macOS path alias, a cancellation race and a missing Ubuntu desktop menu directory. Use the [workflow history](https://github.com/Tatto2005/command-atlas/actions/workflows/build.yml) to check the exact commit being evaluated. The local Windows suite skipped the macOS Finder PATH and Unix executable-permission tests. The Linux package script and macOS verification script passed Bash syntax checks on Windows. No native macOS Intel or Apple Silicon DMG, Linux DEB or RPM build or installation was run here. The simulated tray fallback passed, but a live Linux desktop without tray support still needs testing.
+[GitHub Actions run 51959588102](https://github.com/Tatto2005/command-atlas/actions/runs/51959588102) passed all five jobs for commit `7faa2c6`. Each job ran 19 JavaFX desktop tests, included in the totals below.
+
+| CI environment | Passed | Skipped | Package checks |
+| --- | ---: | ---: | --- |
+| [macOS Apple Silicon](https://github.com/Tatto2005/command-atlas/actions/runs/51959588102/job/161500732891) | 61 | 0 | DMG mounted, app copied, JARs verified and launcher self-test passed |
+| [macOS Intel](https://github.com/Tatto2005/command-atlas/actions/runs/51959588102/job/160649565397) | 61 | 0 | DMG mounted, app copied, JARs verified and launcher self-test passed |
+| Windows Server 2025 x64 | 59 | 2 | MSI extraction, installation, shortcut checks, self-test and removal |
+| Ubuntu x64 | 60 | 1 | DEB installation, JAR checks, self-test and removal |
+| Fedora x64 | 60 | 1 | RPM installation, JAR checks, self-test and removal |
+
+The initial Apple Silicon job expired while waiting for a hosted runner. Its retry used the same commit and test suite. Both Macs ran the Finder PATH and Unix executable permission tests. Windows skipped both. Linux skipped only Finder PATH.
+
+The local Windows results above refer to an earlier MSI. Manual Finder launch, live Linux tray fallback, screen reader checks and high-DPI review remain open.
 
 ## Phase 8 packaging checks
 

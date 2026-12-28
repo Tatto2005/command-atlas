@@ -1,6 +1,6 @@
 # Command Atlas 1.2.2
 
-This is an unsigned Windows test build. The application still uses the existing `.uicmd` data folder. Back up that folder before trying a test build with existing data.
+These unsigned test builds cover Windows, macOS and Linux. The application still uses the existing `.uicmd` data folder. Back up that folder before trying a test build with existing data.
 
 ## Changes since 1.2.1
 
@@ -12,7 +12,7 @@ This is an unsigned Windows test build. The application still uses the existing 
 
 On Windows 11 x64, 59 tests passed, including 19 JavaFX desktop tests. The two skipped tests require Unix executable permissions or the macOS Finder environment. The extracted launcher passed its self-test and all 251 expected payload files matched. An isolated test product upgraded from 1.2.1 to 1.2.2 and uninstalled successfully.
 
-The [verification report](verification.md) identifies the local MSI by checksum. Rebuilt installers have their own checksums. Check the matching file supplied with each build.
+On GitHub Actions, Apple Silicon and Intel Macs each passed all 61 tests and verified the app copied from the DMG. The Windows MSI, Ubuntu DEB and Fedora RPM jobs also passed. The [verification report](verification.md) identifies the local MSI by checksum. Rebuilt installers have their own checksums. Check the matching file supplied with each build.
 
 ## Checking a GitHub Actions run
 
